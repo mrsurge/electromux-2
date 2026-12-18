@@ -11,6 +11,10 @@
 
 #include "base/memory/raw_ptr.h"
 #include "gin/wrappable.h"
+#include "build/build_config.h"
+#if BUILDFLAG(IS_ANDROID)
+#include "shell/android/native_style.h"
+#endif
 #include "shell/browser/ui/electron_menu_model.h"
 #include "shell/common/gin_helper/constructible.h"
 #include "shell/common/gin_helper/converted_value.h"
@@ -73,6 +77,9 @@ class MenuItem final : public gin::Wrappable<MenuItem>,
   static void FillInstanceTemplate(v8::Isolate*, v8::Local<v8::ObjectTemplate>);
   static const char* GetClassName() { return "MenuItem"; }
 
+#if BUILDFLAG(IS_ANDROID)
+  const electromux::style::Hints& android_style() const { return android_style_; }
+#endif
   int command_id() const { return command_id_; }
   Type type() const { return type_; }
   const std::string& role_name() const { return role_name_; }
@@ -163,6 +170,9 @@ class MenuItem final : public gin::Wrappable<MenuItem>,
   static void UserAcceleratorThunk(
       const v8::FunctionCallbackInfo<v8::Value>& info);
 
+#if BUILDFLAG(IS_ANDROID)
+  electromux::style::Hints android_style_;
+#endif
   int command_id_ = 0;
   int group_id_ = 0;
   Type type_ = Type::kNormal;

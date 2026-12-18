@@ -1,0 +1,31 @@
+<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden}
+body{font:16px system-ui;background:#19202a;color:white;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;gap:12px;padding:16px}
+header,footer{border-block:4px solid #ff48a4;padding:6px}
+#pane,#short{overflow:auto;border:4px solid #65dffc;background:#202d3e}
+#pane div{height:54px;padding:12px;border-bottom:2px solid #8292a6}
+#short{height:80px;padding:12px}
+</style>
+<header><button id="reset">Start 160 px before bottom</button> Magenta lines belong to the window.</header>
+<section id="pane" aria-label="Scrollable grid pane"></section>
+<section id="short">No overflow. Swipe here to check whether anything stretches.</section>
+<footer id="status">Scroll pane</footer>
+<script>
+const pane=document.getElementById('pane'), status=document.getElementById('status');
+for(let i=1;i<=18;i++){const row=document.createElement('div');row.textContent='Row '+i;pane.append(row)}
+let start = null;
+function report() {
+  status.textContent = 'Scroll position ' + Math.round(pane.scrollTop) + ' / ' +
+      (pane.scrollHeight - pane.clientHeight) + (start === null ? '' : ' (gesture started at ' + start + ')');
+}
+function reset() {
+  start = null;
+  pane.scrollTop = Math.max(0, pane.scrollHeight - pane.clientHeight - 160);
+  report();
+}
+document.getElementById('reset').onclick = reset;
+pane.addEventListener('touchstart', () => { start = Math.round(pane.scrollTop); report(); }, {passive:true});
+pane.addEventListener('scroll',report);setTimeout(reset, 1500);
+</script>

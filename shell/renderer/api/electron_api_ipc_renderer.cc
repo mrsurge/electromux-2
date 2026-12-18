@@ -57,11 +57,15 @@ RenderFrame* GetCurrentRenderFrame() {
 
 // Thread identifier for the main renderer thread (as opposed to a service
 // worker thread).
+#if !BUILDFLAG(IS_ANDROID)
 inline constexpr int kMainThreadId = 0;
+#endif
 
+#if !BUILDFLAG(IS_ANDROID)
 bool IsWorkerThread() {
   return content::WorkerThread::GetCurrentId() != kMainThreadId;
 }
+#endif
 
 template <typename T>
 class IPCBase : public gin::Wrappable<T> {
@@ -262,6 +266,7 @@ template <>
 gin::WrapperInfo IPCBase<IPCRenderFrame>::kWrapperInfo =
     electron::MakeWrapperInfo(electron::kElectronIPCRenderFrame);
 
+#if !BUILDFLAG(IS_ANDROID)
 class IPCServiceWorker final : public IPCBase<IPCServiceWorker>,
                                public content::WorkerThread::Observer {
   CPPGC_USING_PRE_FINALIZER(IPCServiceWorker, Dispose);
@@ -307,6 +312,7 @@ class IPCServiceWorker final : public IPCBase<IPCServiceWorker>,
 template <>
 gin::WrapperInfo IPCBase<IPCServiceWorker>::kWrapperInfo =
     electron::MakeWrapperInfo(electron::kElectronIPCServiceWorker);
+#endif
 
 // The `ipcRenderer` / `ipcRendererInternal` objects: native EventEmitters whose
 // send/invoke/... methods talk to an IPC transport (`T`) directly. Each method
@@ -522,9 +528,11 @@ void Initialize(v8::Local<v8::Object> exports,
                 v8::Local<v8::Value> unused,
                 v8::Local<v8::Context> context,
                 void* priv) {
+#if !BUILDFLAG(IS_ANDROID)
   if (IsWorkerThread())
     CreateEmitters<IPCServiceWorker>(context, exports);
   else
+#endif
     CreateEmitters<IPCRenderFrame>(context, exports);
 }
 

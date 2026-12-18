@@ -15,6 +15,10 @@
 
 class GURL;
 
+namespace content {
+class BrowserContext;
+}
+
 namespace gin_helper {
 class Dictionary;
 }  // namespace gin_helper
@@ -26,6 +30,7 @@ struct CookieChangeInfo;
 namespace electron {
 
 class ElectronBrowserContext;
+class CookieChangeNotifier;
 
 namespace api {
 
@@ -34,6 +39,11 @@ class Cookies final : public gin::Wrappable<Cookies>,
  public:
   static Cookies* Create(v8::Isolate* isolate,
                          ElectronBrowserContext* browser_context);
+  // Platform embedders supply services for the actual native context. Both
+  // context and notifier must outlive the Cookies wrapper.
+  static Cookies* Create(v8::Isolate* isolate,
+                         content::BrowserContext* browser_context,
+                         CookieChangeNotifier& notifier);
 
   // gin::Wrappable
   static gin::WrapperInfo kWrapperInfo;
@@ -45,6 +55,8 @@ class Cookies final : public gin::Wrappable<Cookies>,
 
   // Make public for cppgc::MakeGarbageCollected.
   explicit Cookies(ElectronBrowserContext* browser_context);
+  Cookies(content::BrowserContext* browser_context,
+          CookieChangeNotifier& notifier);
   ~Cookies() override;
 
   // disable copy
@@ -65,8 +77,8 @@ class Cookies final : public gin::Wrappable<Cookies>,
 
   base::CallbackListSubscription cookie_change_subscription_;
 
-  // Weak reference; ElectronBrowserContext is guaranteed to outlive us.
-  raw_ptr<ElectronBrowserContext> browser_context_;
+  // Weak reference; the context and notifier must outlive this wrapper.
+  raw_ptr<content::BrowserContext> browser_context_;
 };
 
 }  // namespace api

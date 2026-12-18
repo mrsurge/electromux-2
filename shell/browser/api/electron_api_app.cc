@@ -583,21 +583,8 @@ App::~App() {
   content::BrowserChildProcessObserver::Remove(this);
 }
 
-void App::OnBeforeQuit(bool* prevent_default) {
-  if (Emit("before-quit")) {
-    *prevent_default = true;
-  }
-}
 
-void App::OnWillQuit(bool* prevent_default) {
-  if (Emit("will-quit")) {
-    *prevent_default = true;
-  }
-}
 
-void App::OnWindowAllClosed() {
-  Emit("window-all-closed");
-}
 
 void App::OnQuit() {
   const int exitCode = ElectronBrowserMainParts::Get()->GetExitCode();
@@ -610,33 +597,10 @@ void App::OnQuit() {
   }
 }
 
-void App::OnOpenFile(bool* prevent_default, const std::string& file_path) {
-  if (Emit("open-file", file_path)) {
-    *prevent_default = true;
-  }
-}
 
-void App::OnOpenURL(const std::string& url) {
-  Emit("open-url", url);
-}
 
-void App::OnActivate(bool has_visible_windows) {
-  Emit("activate", has_visible_windows);
-}
 
-void App::OnWillFinishLaunching() {
-  Menu::InstallDefaultApplicationMenu(JavascriptEnvironment::GetIsolate());
-  Emit("will-finish-launching");
-}
 
-void App::OnFinishLaunching(base::DictValue launch_info) {
-#if BUILDFLAG(IS_LINUX)
-  // Set the application name for audio streams shown in external
-  // applications. Only affects pulseaudio currently.
-  media::AudioManager::SetGlobalAppName(Browser::Get()->GetName());
-#endif
-  Emit("ready", base::Value(std::move(launch_info)));
-}
 
 void App::OnPreMainMessageLoopRun() {
   content::BrowserChildProcessObserver::Add(this);
@@ -910,28 +874,10 @@ void App::ChildProcessDisconnected(content::ChildProcessId pid) {
   app_metrics_.erase(pid);
 }
 
-base::FilePath App::GetAppPath() const {
-  return app_path_;
-}
 
-v8::Local<v8::String> App::GetNameString(v8::Isolate* isolate) {
-  return name_string_.Get(isolate, Browser::Get()->GetName());
-}
 
-v8::Local<v8::String> App::GetVersionString(v8::Isolate* isolate) {
-  return version_string_.Get(isolate, Browser::Get()->GetVersion());
-}
 
-v8::Local<v8::Value> App::GetAppPathValue(v8::Isolate* isolate) {
-  if (app_path_value_.IsEmpty())
-    app_path_value_.Reset(isolate, gin::ConvertToV8(isolate, app_path_));
-  return app_path_value_.Get(isolate);
-}
 
-void App::SetAppPath(const base::FilePath& app_path) {
-  app_path_ = app_path;
-  app_path_value_.Reset();
-}
 
 void App::SetAppLogsPath(gin::Arguments* const args) {
   base::FilePath path;
@@ -1947,14 +1893,6 @@ void ConfigureHostResolver(v8::Isolate* isolate,
 }
 
 // static
-App* App::Get() {
-  static base::NoDestructor<cppgc::Persistent<App>> instance([] {
-    v8::Isolate* const isolate = JavascriptEnvironment::GetIsolate();
-    return cppgc::Persistent<App>(cppgc::MakeGarbageCollected<App>(
-        isolate->GetCppHeap()->GetAllocationHandle()));
-  }());
-  return instance->Get();
-}
 
 const gin::WrapperInfo* App::wrapper_info() const {
   return &kWrapperInfo;
@@ -2034,14 +1972,6 @@ bool App::RequestClientCertPassword(
   return true;
 }
 
-v8::Local<v8::Value> App::GetCommandLine(v8::Isolate* isolate) {
-  if (command_line_.IsEmptyThreadSafe()) {
-    auto command_line = gin_helper::Dictionary::CreateEmpty(isolate);
-    FillCommandLine(&command_line);
-    command_line_.Reset(isolate, command_line.GetHandle());
-  }
-  return command_line_.Get(isolate);
-}
 
 gin::ObjectTemplateBuilder App::GetObjectTemplateBuilder(v8::Isolate* isolate) {
   auto browser = base::Unretained(Browser::Get());

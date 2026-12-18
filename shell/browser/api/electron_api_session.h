@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "base/callback_list.h"
+#include "build/build_config.h"
 #include "base/memory/raw_ptr.h"
 #include "base/values.h"
 #include "content/public/browser/download_manager.h"
@@ -22,11 +23,12 @@
 #include "shell/common/gin_helper/constructible.h"
 #include "shell/common/gin_helper/self_keep_alive.h"
 
-#if BUILDFLAG(ENABLE_BUILTIN_SPELLCHECKER)
+#if BUILDFLAG(ENABLE_BUILTIN_SPELLCHECKER) && !BUILDFLAG(IS_ANDROID)
 #include "chrome/browser/spellchecker/spellcheck_hunspell_dictionary.h"  // nogncheck
 #endif
 
 class GURL;
+class PrefService;
 
 namespace base {
 class FilePath;
@@ -44,6 +46,7 @@ class ErrorThrower;
 namespace electron {
 
 class ElectronBrowserContext;
+class CookieChangeNotifier;
 struct PreloadScript;
 
 namespace api {
@@ -59,11 +62,12 @@ class WebRequest;
 class Session final : public gin::Wrappable<Session>,
                       public gin_helper::Constructible<Session>,
                       public gin_helper::EventEmitterMixin<Session>,
-                      public gin::PerIsolateData::DisposeObserver,
-#if BUILDFLAG(ENABLE_BUILTIN_SPELLCHECKER)
-                      private SpellcheckHunspellDictionary::Observer,
+                      public gin::PerIsolateData::DisposeObserver
+#if BUILDFLAG(ENABLE_BUILTIN_SPELLCHECKER) && !BUILDFLAG(IS_ANDROID)
+                      , private SpellcheckHunspellDictionary::Observer
 #endif
-                      private content::DownloadManager::Observer {
+                      , private content::DownloadManager::Observer
+{
  public:
   // Gets or creates Session from the |browser_context|.
   static Session* FromOrCreate(v8::Isolate* isolate,
@@ -92,11 +96,24 @@ class Session final : public gin::Wrappable<Session>,
   static void FillObjectTemplate(v8::Isolate*, v8::Local<v8::ObjectTemplate>);
   static const char* GetClassName() { return "Session"; }
 
+#if BUILDFLAG(IS_ANDROID)
+  // Initial native host entry only: default AW profile, without browser JS
+  // bootstrap, partition routing or App session-created notifications.
+  static Session* ForAndroidHost(v8::Isolate* isolate,
+                                 content::BrowserContext* context);
+  Session(v8::Isolate* isolate, content::BrowserContext* context);
+#else
   Session(v8::Isolate* isolate, ElectronBrowserContext* browser_context);
+#endif
   ~Session() override;
 
+#if !BUILDFLAG(IS_ANDROID)
   [[nodiscard]] ElectronBrowserContext* browser_context() const {
     return browser_context_;
+  }
+#endif
+  content::BrowserContext* native_browser_context() const {
+    return native_browser_context_;
   }
 
   // gin::Wrappable
@@ -175,7 +192,7 @@ class Session final : public gin::Wrappable<Session>,
   v8::Local<v8::Value> ClearData(gin::Arguments* args);
   void RegisterLocalAIHandler(gin_helper::ErrorThrower thrower,
                               v8::Local<v8::Value> val);
-#if BUILDFLAG(ENABLE_BUILTIN_SPELLCHECKER)
+#if BUILDFLAG(ENABLE_BUILTIN_SPELLCHECKER) && !BUILDFLAG(IS_ANDROID)
   base::Value GetSpellCheckerLanguages();
   void SetSpellCheckerLanguages(gin_helper::ErrorThrower thrower,
                                 const std::vector<std::string>& languages);
@@ -195,7 +212,7 @@ class Session final : public gin::Wrappable<Session>,
   void OnDownloadCreated(content::DownloadManager* manager,
                          download::DownloadItem* item) override;
 
-#if BUILDFLAG(ENABLE_BUILTIN_SPELLCHECKER)
+#if BUILDFLAG(ENABLE_BUILTIN_SPELLCHECKER) && !BUILDFLAG(IS_ANDROID)
   // SpellcheckHunspellDictionary::Observer
   void OnHunspellDictionaryInitialized(const std::string& language) override;
   void OnHunspellDictionaryDownloadBegin(const std::string& language) override;
@@ -209,16 +226,19 @@ class Session final : public gin::Wrappable<Session>,
   void SetDisplayMediaRequestHandler(v8::Isolate* isolate,
                                      v8::Local<v8::Value> val);
 
+  cppgc::Member<api::WebRequest> web_request_;
   cppgc::Member<api::Cookies> cookies_;
-  cppgc::Member<api::Extensions> extensions_;
   cppgc::Member<api::Protocol> protocol_;
+#if !BUILDFLAG(IS_ANDROID)
+  cppgc::Member<api::Extensions> extensions_;
   cppgc::Member<api::NetLog> net_log_;
   cppgc::Member<api::ServiceWorkerContext> service_worker_context_;
-  cppgc::Member<api::WebRequest> web_request_;
   cppgc::WeakMember<api::UtilityProcessWrapper> local_ai_handler_;
+#endif
 
   raw_ptr<v8::Isolate> isolate_;
 
+#if !BUILDFLAG(IS_ANDROID)
   base::RepeatingClosureList local_ai_handler_changed_callbacks_;
 
   // The profile id to enable the network throttler.
@@ -229,6 +249,12 @@ class Session final : public gin::Wrappable<Session>,
   base::UnguessableToken network_emulation_client_id_;
 
   raw_ptr<ElectronBrowserContext> browser_context_;
+#endif
+  raw_ptr<content::BrowserContext> native_browser_context_;
+
+  static Session* InitializeNewSession(v8::Isolate* isolate, Session* session);
+  PrefService& ProfilePrefs();
+  CookieChangeNotifier& CookieNotifier();
 
   gin::WeakCellFactory<Session> weak_factory_{this};
 

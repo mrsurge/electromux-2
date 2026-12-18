@@ -46,6 +46,9 @@
 #include "shell/renderer/electron_render_frame_observer.h"
 #include "shell/renderer/inserted_css.h"
 #include "shell/renderer/renderer_client_base.h"
+#if BUILDFLAG(IS_ANDROID)
+#include "third_party/blink/renderer/platform/weborigin/kurl.h"  // nogncheck
+#endif
 #include "third_party/blink/public/common/associated_interfaces/associated_interface_provider.h"
 #include "third_party/blink/public/common/page/page_zoom.h"
 #include "third_party/blink/public/common/web_cache/web_cache_resource_type_stats.h"
@@ -70,7 +73,7 @@
 #include "v8/include/cppgc/allocation.h"
 #include "v8/include/cppgc/prefinalizer.h"
 #include "v8/include/v8-cppgc.h"
-#if BUILDFLAG(ENABLE_BUILTIN_SPELLCHECKER)
+#if BUILDFLAG(ENABLE_BUILTIN_SPELLCHECKER) && !BUILDFLAG(IS_ANDROID)
 #include "components/spellcheck/renderer/spellcheck.h"
 #include "components/spellcheck/renderer/spellcheck_provider.h"
 #endif
@@ -99,17 +102,8 @@ struct Converter<blink::WebCssOrigin> {
 }  // namespace gin
 
 namespace electron {
+content::RenderFrame* GetRenderFrame(v8::Isolate*, v8::Local<v8::Object>);
 
-content::RenderFrame* GetRenderFrame(v8::Isolate* const isolate,
-                                     v8::Local<v8::Object> value) {
-  v8::Local<v8::Context> context = value->GetCreationContextChecked(isolate);
-  if (context.IsEmpty())
-    return nullptr;
-  blink::WebLocalFrame* frame = blink::WebLocalFrame::FrameForContext(context);
-  if (!frame)
-    return nullptr;
-  return content::RenderFrame::FromWebFrame(frame);
-}
 
 namespace api {
 
@@ -122,7 +116,7 @@ std::set<SpellCheckerHolder*>& GetSpellCheckerHolderInstances() {
   return *instances;
 }
 
-#if BUILDFLAG(ENABLE_BUILTIN_SPELLCHECKER)
+#if BUILDFLAG(ENABLE_BUILTIN_SPELLCHECKER) && !BUILDFLAG(IS_ANDROID)
 
 bool SpellCheckWord(content::RenderFrame* render_frame,
                     const std::string& word,
@@ -366,7 +360,7 @@ class WebFrameRenderer final
         .SetMethod<&WebFrameRenderer::SetZoomFactor>("setZoomFactor")
         .SetMethod<&WebFrameRenderer::GetZoomFactor>("getZoomFactor")
         .SetMethod<&WebFrameRenderer::GetWebPreference>("getWebPreference")
-#if BUILDFLAG(ENABLE_BUILTIN_SPELLCHECKER)
+#if BUILDFLAG(ENABLE_BUILTIN_SPELLCHECKER) && !BUILDFLAG(IS_ANDROID)
         .SetMethod<&WebFrameRenderer::IsWordMisspelled>("isWordMisspelled")
         .SetMethod<&WebFrameRenderer::GetWordSuggestions>("getWordSuggestions")
 #endif
@@ -619,6 +613,9 @@ class WebFrameRenderer final
                              v8::Isolate* isolate,
                              const std::string& language,
                              v8::Local<v8::Object> provider) {
+#if BUILDFLAG(IS_ANDROID)
+    thrower.ThrowError("webFrame.setSpellCheckProvider is not supported on Android");
+#else
     auto context = isolate->GetCurrentContext();
     if (!provider->Has(context, gin::StringToV8(isolate, "spellCheck"))
              .FromMaybe(false)) {
@@ -645,6 +642,7 @@ class WebFrameRenderer final
 
     // Attach the spell checker to RenderFrame.
     new SpellCheckerHolder(render_frame, std::move(spell_check_client));
+#endif
   }
 
   void InsertText(v8::Isolate* isolate, const std::string& text) {
@@ -801,7 +799,13 @@ class WebFrameRenderer final
       }
 
       sources.emplace_back(blink::WebString::FromUtf16(code),
-                           blink::WebURL(GURL(url)));
+                           blink::WebURL(
+#if BUILDFLAG(IS_ANDROID)
+                               blink::KURL(blink::String(base::span(url)))
+#else
+                               GURL(url)
+#endif
+                           ));
     }
 
     // Only now: the |scripts| getters above may have detached the frame.
@@ -875,7 +879,7 @@ class WebFrameRenderer final
     return stats;
   }
 
-#if BUILDFLAG(ENABLE_BUILTIN_SPELLCHECKER)
+#if BUILDFLAG(ENABLE_BUILTIN_SPELLCHECKER) && !BUILDFLAG(IS_ANDROID)
   bool IsWordMisspelled(v8::Isolate* isolate, const std::string& word) {
     content::RenderFrame* render_frame;
     if (!MaybeGetRenderFrame(isolate, "isWordMisspelled", &render_frame))

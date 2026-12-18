@@ -2,6 +2,7 @@
 // Use of this source code is governed by the MIT license that can be
 // found in the LICENSE file.
 
+#include "build/build_config.h"
 #include "shell/browser/api/electron_api_ipc_dispatch.h"
 
 #include <initializer_list>
@@ -17,7 +18,9 @@
 #include "content/public/browser/frame_tree_node_id.h"
 #include "gin/converter.h"
 #include "shell/browser/api/electron_api_ipc_event.h"
+#if !BUILDFLAG(IS_ANDROID)
 #include "shell/browser/api/electron_api_service_worker_context.h"
+#endif
 #include "shell/browser/api/electron_api_session.h"
 #include "shell/browser/api/electron_api_web_contents.h"
 #include "shell/browser/api/electron_api_web_frame_main.h"
@@ -547,6 +550,7 @@ void CollectFrameTargets(v8::Local<v8::Context> context,
   out->push_back(GetRegistry().ipc_main.Get(isolate));
 }
 
+#if !BUILDFLAG(IS_ANDROID)
 // The worker's ServiceWorkerMain.ipc, if the worker (still) exists.
 void CollectServiceWorkerTargets(v8::Local<v8::Context> context,
                                  api::Session* session,
@@ -564,6 +568,8 @@ void CollectServiceWorkerTargets(v8::Local<v8::Context> context,
     out->push_back(ipc);
   }
 }
+
+#endif
 
 }  // namespace
 
@@ -754,6 +760,7 @@ void MessageHost(v8::Isolate* isolate,
                          {event, channel_value, args});
 }
 
+#if !BUILDFLAG(IS_ANDROID)
 // ---- service workers -------------------------------------------------------
 
 void ServiceWorkerMessage(v8::Isolate* isolate,
@@ -872,6 +879,8 @@ void ServiceWorkerPostMessage(v8::Isolate* isolate,
   NotifySessionObservers(context, session_wrapper, "-ipc-ports",
                          {event, argv[0], message, ports_array});
 }
+
+#endif
 
 }  // namespace electron::ipc_dispatch
 

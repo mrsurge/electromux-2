@@ -118,6 +118,8 @@ const saveDialog = (sync: boolean, window: BaseWindow | null, options?: SaveDial
     nameFieldLabel,
     showsTagField,
     window,
+    ...(process.platform === 'android' ? { presentationHints: nativePresentationHints(
+      (options as SaveDialogOptions & { presentationHints?: unknown }).presentationHints, pickerPartNames) } : {}),
     properties: setupSaveDialogProperties(properties)
   };
 
@@ -159,16 +161,72 @@ const openDialog = (sync: boolean, window: BaseWindow | null, options?: OpenDial
     message,
     securityScopedBookmarks,
     window,
+    ...(process.platform === 'android' ? { presentationHints: nativePresentationHints(
+      (options as OpenDialogOptions & { presentationHints?: unknown }).presentationHints, pickerPartNames) } : {}),
     properties: setupOpenDialogProperties(properties)
   };
 
   return sync ? dialogBinding.showOpenDialogSync(settings) : dialogBinding.showOpenDialog(settings);
 };
 
+const pickerPartNames = ['title', 'navigation', 'path', 'filename', 'status', 'list', 'row', 'hidden', 'actions', 'home', 'shared', 'up', 'path-toggle', 'navigate', 'cancel', 'accept', 'filter', 'filter-panel', 'filter-row'];
+
+type NativePresentationHints = {
+  android?: { picker: 'document' };
+  id?: string;
+  classes?: string[];
+  style?: Record<string, string>;
+  buttons?: NativePresentationHints[];
+  parts?: Record<string, NativePresentationHints>;
+};
+
+function nativePresentationHints (value: unknown, partNames = ['title', 'message', 'detail', 'checkbox', 'content', 'actions']): NativePresentationHints | undefined {
+  if (value === undefined) return undefined;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new TypeError('presentationHints must be an object');
+  }
+  const { android, id, classes, style, buttons, parts } = value as NativePresentationHints;
+  if (android !== undefined && (partNames !== pickerPartNames || android?.picker !== 'document')) {
+    throw new TypeError("Android picker must be 'document'");
+  }
+  if (partNames === pickerPartNames && buttons !== undefined) {
+    throw new TypeError('Picker buttons use named presentationHints.parts');
+  }
+  if (id !== undefined && (typeof id !== 'string' || id.length > 256)) {
+    throw new TypeError('presentationHints.id must be a string of at most 256 characters');
+  }
+  if (classes !== undefined && (!Array.isArray(classes) || classes.length > 64 ||
+      classes.some(c => typeof c !== 'string' || !c.length || c.length > 256 || /\s/.test(c)))) {
+    throw new TypeError('presentationHints.classes must be an array of up to 64 class names');
+  }
+  if (style !== undefined && (!style || typeof style !== 'object' || Array.isArray(style) ||
+      Object.keys(style).length > 32 || Object.entries(style).some(([key, v]) =>
+        key.length > 128 || typeof v !== 'string' || v.length > 1024))) {
+    throw new TypeError('presentationHints.style must contain CSS property strings');
+  }
+  if (buttons !== undefined && (!Array.isArray(buttons) || buttons.length > 64 ||
+      buttons.some(button => !button || typeof button !== 'object' || 'buttons' in button || 'parts' in button))) {
+    throw new TypeError('presentationHints.buttons must be an array of button hints');
+  }
+  if (parts !== undefined && (!parts || typeof parts !== 'object' || Array.isArray(parts) ||
+      Object.entries(parts).some(([name, part]) => !partNames.includes(name) ||
+        !part || typeof part !== 'object' || 'parts' in part || 'buttons' in part))) {
+    throw new TypeError('presentationHints.parts must contain named template part hints');
+  }
+  const normalizedParts = parts === undefined ? undefined : Object.fromEntries(
+    Object.entries(parts).map(([name, part]) => [name, nativePresentationHints(part, partNames)!]));
+  return { ...(android === undefined ? {} : { android: { picker: 'document' } }), id, classes, style, parts: normalizedParts, buttons: buttons?.map(button => nativePresentationHints(button)!) };
+}
+
 const messageBox = (sync: boolean, window: BaseWindow | null, options?: MessageBoxOptions) => {
   checkAppInitialized();
 
   if (options == null) options = { type: 'none', message: '' };
+
+  // Desktop keeps its original behavior and ignores this Android extension.
+  const presentationHints = process.platform === 'android'
+    ? nativePresentationHints((options as MessageBoxOptions & { presentationHints?: unknown }).presentationHints)
+    : undefined;
 
   const messageBoxTypes = ['none', 'info', 'warning', 'error', 'question'];
 
@@ -242,7 +300,8 @@ const messageBox = (sync: boolean, window: BaseWindow | null, options?: MessageB
     checkboxLabel,
     checkboxChecked,
     icon,
-    textWidth
+    textWidth,
+    ...(presentationHints === undefined ? {} : { presentationHints })
   };
 
   if (sync) {

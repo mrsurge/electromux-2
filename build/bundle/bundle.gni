@@ -40,7 +40,7 @@ template("electron_bundle") {
       "--output-path",
       rebase_path(get_path_info(invoker.out_file, "dir")),
       "--buildflags",
-      rebase_path("$target_gen_dir/buildflags/buildflags.h"),
+      rebase_path("$root_gen_dir/electron/buildflags/buildflags.h"),
       "--mode",
       mode,
     ]
@@ -48,11 +48,14 @@ template("electron_bundle") {
     if (!defined(deps)) {
       deps = []
     }
-    deps += [
-      # rolldown only strips types; refuse to bundle code that does not check.
-      "//electron:electron_lib_typecheck",
-      "//electron/buildflags",
-    ]
+
+    # rolldown only strips types; refuse to bundle code that does not check.
+    if (defined(invoker.typecheck_target)) {
+      deps += [ invoker.typecheck_target ]
+    } else {
+      deps += [ "//electron:electron_lib_typecheck" ]
+    }
+    deps += [ "//electron/buildflags" ]
 
     outputs = [ invoker.out_file ]
   }

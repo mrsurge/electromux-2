@@ -47,8 +47,8 @@ struct ResourceRequest;
 class SharedURLLoaderFactory;
 }  // namespace network
 
-namespace electron {
-class ElectronBrowserContext;
+namespace content {
+class BrowserContext;
 }
 
 namespace electron::api {
@@ -150,7 +150,7 @@ class SimpleURLLoaderWrapper final
       v8::Isolate* isolate) override;
   void Trace(cppgc::Visitor* visitor) const override;
 
-  SimpleURLLoaderWrapper(ElectronBrowserContext* browser_context,
+  SimpleURLLoaderWrapper(content::BrowserContext* browser_context,
                          std::unique_ptr<network::ResourceRequest> request,
                          int options,
                          JSChunkedDataPipeGetter* chunk_pipe_getter);
@@ -196,7 +196,7 @@ class SimpleURLLoaderWrapper final
   void Start();
 
   SEQUENCE_CHECKER(sequence_checker_);
-  raw_ptr<ElectronBrowserContext> browser_context_;
+  raw_ptr<content::BrowserContext> browser_context_;
   int request_options_;
   std::unique_ptr<network::ResourceRequest> request_;
   scoped_refptr<network::SharedURLLoaderFactory> url_loader_factory_;

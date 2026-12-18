@@ -1,0 +1,7 @@
+<!doctype html><meta charset="utf-8"><title>Real preload and IPC</title>
+<script>
+window.pageSawPreload = typeof window.preloadProbe === 'object';
+window.pageNodeAbsent = typeof require === 'undefined' && typeof process === 'undefined';
+window.pageSecretAbsent = typeof preloadSecret === 'undefined';
+</script>
+<p>Ordinary Electron sandboxed preload and contextBridge acceptance.</p>

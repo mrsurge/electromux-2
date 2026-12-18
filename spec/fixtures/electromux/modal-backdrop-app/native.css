@@ -1,0 +1,4 @@
+/* The light-mode modal is the undeclared control. */
+@media (prefers-color-scheme: dark) {
+  modal-backdrop { background-color: #30486060; backdrop-filter: blur(12px); }
+}

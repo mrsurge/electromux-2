@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Sergio Perez <mrsergioperez@gmail.com>
+Date: Sat, 07 Nov 2026 23:15:56 -0000
+Subject: fix: guard custom print settings without print preview
+
+Electron adds an UpdatePrintSettings IPC gated on enable_print_preview.
+Guard its renderer call with the same build flag so Android WebView can
+compile with print preview disabled. Preserve default-settings printing
+and return failure for unsupported custom settings rather than ignoring
+them or enabling the desktop preview stack.
+
+diff --git a/components/printing/renderer/print_render_frame_helper.cc b/components/printing/renderer/print_render_frame_helper.cc
+index 3bd4e07f33d0d463695793ab1f125a050f51aacc..2ae74a1ea09143d88bcecb215d6c396a32012219 100644
+--- a/components/printing/renderer/print_render_frame_helper.cc
++++ b/components/printing/renderer/print_render_frame_helper.cc
+@@ -2566,8 +2566,12 @@ bool PrintRenderFrameHelper::InitPrintSettings(blink::WebLocalFrame* frame,
+     settings->params = mojom::PrintParams::New();
+     GetPrintManagerHost()->GetDefaultPrintSettings(&settings->params);
+   } else {
+-    GetPrintManagerHost()->UpdatePrintSettings(
+-      std::move(new_settings), &settings);
++#if BUILDFLAG(ENABLE_PRINT_PREVIEW)
++    GetPrintManagerHost()->UpdatePrintSettings(std::move(new_settings), &settings);
++#else
++    // The custom-settings IPC is unavailable without print preview support.
++    return false;
++#endif
+   }
+ 
+   // Check if the printer returned any settings, if the settings are null,

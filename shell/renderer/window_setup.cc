@@ -4,22 +4,29 @@
 
 #include "shell/renderer/window_setup.h"
 
+#include "build/build_config.h"
+#if !BUILDFLAG(IS_ANDROID)
 #include "base/command_line.h"
+#endif
 #include "content/public/renderer/render_frame.h"
 #include "gin/converter.h"
+#if !BUILDFLAG(IS_ANDROID)
 #include "mojo/public/cpp/bindings/associated_remote.h"
 #include "shell/common/options_switches.h"
 #include "shell/common/web_contents_utility.mojom.h"
 #include "third_party/blink/public/common/associated_interfaces/associated_interface_provider.h"
 #include "third_party/blink/public/common/web_preferences/web_preferences.h"
+#endif
 #include "third_party/blink/public/web/web_document.h"
 #include "third_party/blink/public/web/web_local_frame.h"
+#if !BUILDFLAG(IS_ANDROID)
 #include "third_party/blink/renderer/bindings/core/v8/v8_binding_for_core.h"  // nogncheck
 #include "third_party/blink/renderer/core/dom/events/event.h"  // nogncheck
 #include "third_party/blink/renderer/core/dom/events/native_event_listener.h"  // nogncheck
 #include "third_party/blink/renderer/core/event_type_names.h"  // nogncheck
 #include "third_party/blink/renderer/core/frame/local_dom_window.h"  // nogncheck
 #include "third_party/blink/renderer/platform/heap/garbage_collected.h"  // nogncheck
+#endif
 #include "url/gurl.h"
 #include "v8/include/v8-context.h"
 #include "v8/include/v8-exception.h"
@@ -29,6 +36,7 @@ namespace electron {
 
 namespace {
 
+#if !BUILDFLAG(IS_ANDROID)
 mojom::ElectronWebContentsUtility* GetUtility(
     content::RenderFrame* render_frame,
     mojo::AssociatedRemote<mojom::ElectronWebContentsUtility>& remote) {
@@ -42,18 +50,23 @@ content::RenderFrame* CurrentRenderFrame(v8::Isolate* isolate) {
   return frame ? content::RenderFrame::FromWebFrame(frame) : nullptr;
 }
 
+#endif
+
 void Prompt(const v8::FunctionCallbackInfo<v8::Value>& info) {
   v8::Isolate* isolate = info.GetIsolate();
   isolate->ThrowException(v8::Exception::Error(
       gin::StringToV8(isolate, "prompt() is not supported.")));
 }
 
+#if !BUILDFLAG(IS_ANDROID)
 void Close(const v8::FunctionCallbackInfo<v8::Value>& info) {
   if (auto* render_frame = CurrentRenderFrame(info.GetIsolate())) {
     mojo::AssociatedRemote<mojom::ElectronWebContentsUtility> utility;
     GetUtility(render_frame, utility)->CloseWindow();
   }
 }
+
+#endif
 
 void SetFunction(v8::Local<v8::Context> context,
                  const char* name,
@@ -69,6 +82,7 @@ void SetFunction(v8::Local<v8::Context> context,
   }
 }
 
+#if !BUILDFLAG(IS_ANDROID)
 // Reports a <webview> guest's window focus and blur to the browser, which
 // forwards them to the embedder's <webview> element. Blink has no frame-level
 // focus observer that covers guests, so listen for the DOM events natively.
@@ -94,12 +108,18 @@ class GuestFocusListener final : public blink::NativeEventListener {
   }
 };
 
+#endif
+
 }  // namespace
 
 void SetUpWindow(content::RenderFrame* render_frame,
                  v8::Local<v8::Context> context) {
   blink::WebLocalFrame* web_frame = render_frame->GetWebFrame();
+#if BUILDFLAG(IS_ANDROID)
+  GURL url(web_frame->GetDocument().Url().GetString().Utf8());
+#else
   GURL url(web_frame->GetDocument().Url());
+#endif
   if (url.SchemeIs("devtools") || url.SchemeIs("chrome") ||
       url.SchemeIs("chrome-extension")) {
     return;
@@ -108,6 +128,9 @@ void SetUpWindow(content::RenderFrame* render_frame,
 
   SetFunction(context, "prompt", Prompt);
 
+#if !BUILDFLAG(IS_ANDROID)
+  // Android currently shares only prompt rejection. Keep window.close and guest
+  // focus integration with their existing desktop lifecycle implementation.
   // A popup opened from a <webview> inherits is_webview but is not one.
   const bool is_webview =
       render_frame->GetBlinkPreferences().is_webview && !web_frame->Opener();
@@ -129,6 +152,7 @@ void SetUpWindow(content::RenderFrame* render_frame,
       window->addEventListener(blink::event_type_names::kBlur, listener);
     }
   }
+#endif
 }
 
 }  // namespace electron

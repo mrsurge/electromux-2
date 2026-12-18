@@ -19,7 +19,7 @@
 #include "content/public/renderer/render_frame.h"
 #include "content/public/renderer/render_thread.h"
 #include "electron/buildflags/buildflags.h"
-#include "electron/fuses.h"
+#include "electron/fuses.h"  // nogncheck: desktop-generated fuse header.
 #include "printing/buildflags/buildflags.h"
 #include "shell/browser/api/electron_api_protocol.h"
 #include "shell/common/api/electron_api_native_image.h"
@@ -29,16 +29,28 @@
 #include "shell/common/node_includes.h"
 #include "shell/common/node_util.h"
 #include "shell/common/options_switches.h"
-#include "shell/common/plugin.mojom.h"
+#if !BUILDFLAG(IS_ANDROID)
+#include "shell/common/plugin.mojom.h"  // nogncheck: desktop-only interface.
+#endif
 #include "shell/common/world_ids.h"
 #include "shell/renderer/api/context_bridge/object_cache.h"
 #include "shell/renderer/api/electron_api_context_bridge.h"
+#if !BUILDFLAG(IS_ANDROID)
 #include "shell/renderer/browser_exposed_renderer_interfaces.h"
+#endif
+#if !BUILDFLAG(IS_ANDROID)
 #include "shell/renderer/content_settings_observer.h"
+#endif
 #include "shell/renderer/electron_api_service_impl.h"
+#if !BUILDFLAG(IS_ANDROID)
 #include "shell/renderer/electron_autofill_agent.h"
+#endif
+#if !BUILDFLAG(IS_ANDROID)
 #include "shell/renderer/oom_stack_trace.h"
+#endif
+#if !BUILDFLAG(IS_ANDROID)
 #include "shell/renderer/security_warnings.h"
+#endif
 #include "third_party/abseil-cpp/absl/strings/str_format.h"
 #include "third_party/blink/public/common/associated_interfaces/associated_interface_provider.h"
 #include "third_party/blink/public/common/associated_interfaces/associated_interface_registry.h"
@@ -71,9 +83,9 @@
 #include "chrome/renderer/media/chrome_key_systems.h"  // nogncheck
 #endif
 
-#if BUILDFLAG(ENABLE_BUILTIN_SPELLCHECKER)
-#include "components/spellcheck/renderer/spellcheck.h"
-#include "components/spellcheck/renderer/spellcheck_provider.h"
+#if BUILDFLAG(ENABLE_BUILTIN_SPELLCHECKER) && !BUILDFLAG(IS_ANDROID)
+#include "components/spellcheck/renderer/spellcheck.h"  // nogncheck: desktop-only observer.
+#include "components/spellcheck/renderer/spellcheck_provider.h"  // nogncheck: desktop-only observer.
 #endif
 
 #if BUILDFLAG(ENABLE_PDF_VIEWER)
@@ -86,8 +98,8 @@
 #include "shell/common/plugin_info.h"
 #endif  // BUILDFLAG(ENABLE_PLUGINS)
 
-#if BUILDFLAG(ENABLE_PRINTING)
-#include "components/printing/renderer/print_render_frame_helper.h"
+#if BUILDFLAG(ENABLE_PRINTING) && !BUILDFLAG(IS_ANDROID)
+#include "components/printing/renderer/print_render_frame_helper.h"  // nogncheck: desktop-only observer.
 #include "printing/metafile_agent.h"  // nogncheck
 #include "shell/renderer/printing/print_render_frame_helper_delegate.h"
 #endif  // BUILDFLAG(ENABLE_PRINTING)
@@ -289,7 +301,7 @@ void RendererClientBase::RenderThreadStarted() {
       extension_scheme);
 #endif
 
-#if BUILDFLAG(ENABLE_BUILTIN_SPELLCHECKER)
+#if BUILDFLAG(ENABLE_BUILTIN_SPELLCHECKER) && !BUILDFLAG(IS_ANDROID)
   spellcheck_ = std::make_unique<SpellCheck>(this);
 #endif
 
@@ -325,7 +337,9 @@ void RendererClientBase::RenderThreadStarted() {
   // Allow file scheme to handle service worker by default.
   // FIXME(zcbenz): Can this be moved elsewhere?
   if (electron::fuses::IsGrantFileProtocolExtraPrivilegesEnabled()) {
+#if !BUILDFLAG(IS_ANDROID)
     blink::WebSecurityPolicy::RegisterURLSchemeAsAllowingServiceWorkers("file");
+#endif
     blink::SchemeRegistry::RegisterURLSchemeAsSupportingFetchAPI("file");
   }
 
@@ -343,7 +357,9 @@ void RendererClientBase::ExposeInterfacesToBrowser(mojo::BinderMap* binders) {
   // NOTE: Do not add binders directly within this method. Instead, modify the
   // definition of |ExposeElectronRendererInterfacesToBrowser()| to ensure
   // security review coverage.
+#if !BUILDFLAG(IS_ANDROID)
   ExposeElectronRendererInterfacesToBrowser(this, binders);
+#endif
 }
 
 void RendererClientBase::SetPendingCreateNewWindowStartupData(
@@ -365,8 +381,10 @@ void RendererClientBase::RenderFrameCreated(
   new AutofillAgent(render_frame,
                     render_frame->GetAssociatedInterfaceRegistry());
 #endif
+#if !BUILDFLAG(IS_ANDROID)
   new ContentSettingsObserver(render_frame);
-#if BUILDFLAG(ENABLE_PRINTING)
+#endif
+#if BUILDFLAG(ENABLE_PRINTING) && !BUILDFLAG(IS_ANDROID)
   new printing::PrintRenderFrameHelper(
       render_frame,
       std::make_unique<electron::PrintRenderFrameHelperDelegate>());
@@ -375,7 +393,9 @@ void RendererClientBase::RenderFrameCreated(
   // Note: ElectronApiServiceImpl has to be created now to capture the
   // DidCreateDocumentElement event.
   new ElectronApiServiceImpl(render_frame, this);
+#if !BUILDFLAG(IS_ANDROID)
   MaybeAddSecurityWarnings(render_frame);
+#endif
 
 #if BUILDFLAG(ENABLE_ELECTRON_EXTENSIONS)
   auto* dispatcher = extensions_renderer_client_->dispatcher();
@@ -391,14 +411,14 @@ void RendererClientBase::RenderFrameCreated(
               base::Unretained(render_frame)));
 #endif
 
-#if BUILDFLAG(ENABLE_BUILTIN_SPELLCHECKER)
+#if BUILDFLAG(ENABLE_BUILTIN_SPELLCHECKER) && !BUILDFLAG(IS_ANDROID)
   if (render_frame->GetBlinkPreferences().enable_spellcheck) {
     new SpellCheckProvider(render_frame, spellcheck_.get());
   }
 #endif
 }
 
-#if BUILDFLAG(ENABLE_BUILTIN_SPELLCHECKER)
+#if BUILDFLAG(ENABLE_BUILTIN_SPELLCHECKER) && !BUILDFLAG(IS_ANDROID)
 void RendererClientBase::GetInterface(
     const std::string& interface_name,
     mojo::ScopedMessagePipeHandle interface_pipe) {
@@ -416,7 +436,9 @@ void RendererClientBase::DidCreateScriptContext(
     v8::Isolate* isolate,
     v8::Local<v8::Context> context,
     content::RenderFrame* render_frame) {
+#if !BUILDFLAG(IS_ANDROID)
   RegisterOomStackTraceCallback(isolate);
+#endif
 }
 
 bool RendererClientBase::HasScriptsToInject(
@@ -461,7 +483,7 @@ bool RendererClientBase::OverrideCreatePlugin(
 }
 
 void RendererClientBase::DidSetUserAgent(const std::string& user_agent) {
-#if BUILDFLAG(ENABLE_PRINTING)
+#if BUILDFLAG(ENABLE_PRINTING) && !BUILDFLAG(IS_ANDROID)
   printing::SetAgent(user_agent);
 #endif
 }
@@ -628,14 +650,18 @@ void RendererClientBase::WorkerScriptReadyForEvaluationOnWorkerThread(
   // is destroyed. Skip worklets for now; can be revisited with ref-counting.
   if (blink::ExecutionContext::From(context)->IsWorkletGlobalScope())
     return;
+#if !BUILDFLAG(IS_ANDROID)
   RegisterOomStackTraceCallback(v8::Isolate::GetCurrent());
+#endif
 }
 
 void RendererClientBase::WillDestroyWorkerContextOnWorkerThread(
     v8::Local<v8::Context> context) {
   if (blink::ExecutionContext::From(context)->IsWorkletGlobalScope())
     return;
+#if !BUILDFLAG(IS_ANDROID)
   UnregisterOomStackTraceCallback(v8::Isolate::GetCurrent());
+#endif
 }
 
 void RendererClientBase::WebViewCreated(blink::WebView* web_view,

@@ -1,0 +1,87 @@
+From 2492f351c3388b6e3e326cc118e9b3cb1674e9bf Mon Sep 17 00:00:00 2001
+From: Sergio Perez <mrsergioperez@gmail.com>
+Date: Mon, 9 Nov 2026 06:54:29 -0600
+Subject: [PATCH] build: allow WebView embedder profile preference registration
+
+---
+ android_webview/browser/aw_browser_context.cc | 14 +++++++++++---
+ android_webview/browser/aw_browser_context.h  |  8 ++++++--
+ 2 files changed, 17 insertions(+), 5 deletions(-)
+
+diff --git a/android_webview/browser/aw_browser_context.cc b/android_webview/browser/aw_browser_context.cc
+index 434b8a435d..3b64889003 100644
+--- a/android_webview/browser/aw_browser_context.cc
++++ b/android_webview/browser/aw_browser_context.cc
+@@ -142,7 +142,8 @@ base::FilePath BuildHttpCachePath(const base::FilePath& relative_path) {
+ 
+ AwBrowserContext::AwBrowserContext(std::string name,
+                                    base::FilePath relative_path,
+-                                   const bool is_default)
++                                   const bool is_default,
++                                   RegisterEmbedderPrefs register_embedder_prefs)
+     : name_(std::move(name)),
+       relative_path_(std::move(relative_path)),
+       is_default_(is_default),
+@@ -163,7 +164,7 @@ AwBrowserContext::AwBrowserContext(std::string name,
+ 
+   SimpleKeyMap::GetInstance()->Associate(this, &simple_factory_key_);
+ 
+-  CreateUserPrefService();
++  CreateUserPrefService(register_embedder_prefs);
+ 
+   if (base::FeatureList::IsEnabled(features::kWebViewMigrateVisitedLinks)) {
+     partitioned_visitedlink_writer_ =
+@@ -285,7 +286,8 @@ void AwBrowserContext::RegisterPrefs(PrefRegistrySimple* registry) {
+   AwHttpCacheManager::RegisterProfilePrefs(registry);
+ }
+ 
+-void AwBrowserContext::CreateUserPrefService() {
++void AwBrowserContext::CreateUserPrefService(
++    RegisterEmbedderPrefs register_embedder_prefs) {
+   TRACE_EVENT0("startup", "AwBrowserContext::CreateUserPrefService");
+   auto pref_registry = base::MakeRefCounted<user_prefs::PrefRegistrySyncable>();
+ 
+@@ -294,6 +296,12 @@ void AwBrowserContext::CreateUserPrefService() {
+   PrefServiceFactory pref_service_factory;
+ 
+   PrefNameSet persistent_prefs;
++  if (register_embedder_prefs) {
++    const auto names = register_embedder_prefs(pref_registry.get());
++    for (const auto& name : names)
++      CHECK(pref_registry->GetRegisteredPrefType(name).has_value());
++    persistent_prefs.insert(names.begin(), names.end());
++  }
+   // Persisted to avoid having to provision MediaDrm every time the
+   // application tries to play protected content after restart.
+   persistent_prefs.insert(cdm::prefs::kMediaDrmStorage);
+diff --git a/android_webview/browser/aw_browser_context.h b/android_webview/browser/aw_browser_context.h
+index 0195570dfd..de88cac890 100644
+--- a/android_webview/browser/aw_browser_context.h
++++ b/android_webview/browser/aw_browser_context.h
+@@ -78,9 +78,13 @@ class AwBrowserContext : public content::BrowserContext,
+                          public visitedlink::VisitedLinkDelegate,
+                          public AwContextPermissionsDelegate {
+  public:
++  // Optional native embedder registration, run before the profile PrefService
++  // is created. Returned keys use the existing persistent profile store.
++  using RegisterEmbedderPrefs = std::vector<std::string> (*)(PrefRegistrySimple*);
+   explicit AwBrowserContext(std::string name,
+                             base::FilePath relative_path,
+-                            bool is_default);
++                            bool is_default,
++                            RegisterEmbedderPrefs register_embedder_prefs = nullptr);
+ 
+   AwBrowserContext(const AwBrowserContext&) = delete;
+   AwBrowserContext& operator=(const AwBrowserContext&) = delete;
+@@ -286,7 +290,7 @@ class AwBrowserContext : public content::BrowserContext,
+  private:
+   friend class AwBrowserContextIoThreadHandle;
+   friend class AwBrowserContextTest;
+-  void CreateUserPrefService();
++  void CreateUserPrefService(RegisterEmbedderPrefs register_embedder_prefs);
+   void MigrateLocalStatePrefs();
+ 
+   // Return the IO thread client for this browser context that should be used
+-- 
+2.47.3
+

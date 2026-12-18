@@ -1,0 +1,43 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Sergio Perez <mrsergioperez@gmail.com>
+Date: Sun, 08 Nov 2026 12:42:02 -0600
+Subject: build: select Android libuv sources in GN
+
+Mirror the existing Android uv.gyp branch, including its Bionic-compatible
+source list, GNU declarations and libdl linkage. Keep Linux/desktop unchanged.
+
+diff --git a/deps/uv/unofficial.gni b/deps/uv/unofficial.gni
+index a2891887839be04e1018c3e536345f053098c545..cda8efd0be8e6e62768074eb056cbdaa9f2a9b21 100644
+--- a/deps/uv/unofficial.gni
++++ b/deps/uv/unofficial.gni
+@@ -45,6 +45,9 @@ template("uv_gn_build") {
+           "_GNU_SOURCE",
+         ]
+       }
++      if (is_android) {
++        defines += [ "_GNU_SOURCE" ]
++      }
+       if (is_apple) {
+         defines += [
+           "_DARWIN_USE_64_BIT_INODE=1",
+@@ -109,6 +112,10 @@ template("uv_gn_build") {
+         ]
+       }
+ 
++      if (is_android) {
++        libs = [ "dl" ]
++      }
++
+       sources = gypi_values.uv_sources_common
+       if (is_win) {
+         sources += gypi_values.uv_sources_win
+@@ -120,6 +127,9 @@ template("uv_gn_build") {
+       if (is_linux) {
+         sources += gypi_values.uv_sources_linux
+       }
++      if (is_android) {
++        sources += gypi_values.uv_sources_android
++      }
+       if (is_apple) {
+         sources += gypi_values.uv_sources_apple +
+                    gypi_values.uv_sources_bsd_common

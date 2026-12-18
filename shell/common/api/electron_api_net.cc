@@ -9,7 +9,12 @@
 #include "net/http/http_util.h"
 #include "services/network/public/cpp/features.h"
 #include "services/network/public/mojom/host_resolver.mojom.h"
+#include "build/build_config.h"
+#if !BUILDFLAG(IS_ANDROID)
 #include "shell/browser/api/electron_api_web_socket.h"
+#else
+#include "android_webview/browser/aw_browser_context.h"
+#endif
 #include "shell/browser/net/resolve_host_function.h"
 #include "shell/common/api/electron_api_url_loader.h"
 #include "shell/common/gin_converters/file_path_converter.h"
@@ -50,7 +55,12 @@ v8::Local<v8::Promise> ResolveHost(
   v8::Local<v8::Promise> handle = promise.GetHandle();
 
   auto fn = base::MakeRefCounted<electron::ResolveHostFunction>(
-      nullptr, std::move(host), params ? std::move(params.value()) : nullptr,
+#if BUILDFLAG(IS_ANDROID)
+      android_webview::AwBrowserContext::GetDefault(),
+#else
+      nullptr,
+#endif
+      std::move(host), params ? std::move(params.value()) : nullptr,
       base::BindOnce(
           [](gin_helper::Promise<gin_helper::Dictionary> promise,
              int64_t net_error, const std::optional<net::AddressList>& addrs) {
@@ -74,7 +84,13 @@ v8::Local<v8::Promise> ResolveHost(
 }
 
 using electron::api::SimpleURLLoaderWrapper;
+#if !BUILDFLAG(IS_ANDROID)
 using electron::api::WebSocketWrapper;
+#else
+void UnsupportedWebSocket(gin_helper::ErrorThrower thrower) {
+  thrower.ThrowError("Electron net.WebSocket is not supported on Android yet");
+}
+#endif
 
 void Initialize(v8::Local<v8::Object> exports,
                 v8::Local<v8::Value> unused,
@@ -87,7 +103,11 @@ void Initialize(v8::Local<v8::Object> exports,
   dict.SetMethod<&IsValidHeaderName>("isValidHeaderName");
   dict.SetMethod<&IsValidHeaderValue>("isValidHeaderValue");
   dict.SetMethod<&SimpleURLLoaderWrapper::Create>("createURLLoader");
+#if !BUILDFLAG(IS_ANDROID)
   dict.SetMethod<&WebSocketWrapper::Create>("createWebSocket");
+#else
+  dict.SetMethod<&UnsupportedWebSocket>("createWebSocket");
+#endif
   dict.SetMethod<&FileURLToFilePath>("fileURLToFilePath");
   dict.SetMethod<&ResolveHost>("resolveHost");
 }

@@ -1,0 +1,45 @@
+plugins {
+    id 'com.android.application' version '9.4.1'
+}
+
+android {
+    namespace 'org.electromux.calculator'
+    compileSdk 37
+    buildToolsVersion '37.0.0'
+    defaultConfig {
+        applicationId 'org.electromux.calculator'
+        minSdk 29
+        ndk { abiFilters "arm64-v8a" }
+        targetSdk 37
+        versionCode 1
+        versionName "1.1.4"
+    }
+    androidResources { noCompress += ['pak', 'dat', 'bin'] }
+    packaging {
+        jniLibs {
+            keepDebugSymbols += ['**/libelectromux.so']
+            useLegacyPackaging = providers.gradleProperty('compressNativeLibs').map { it.toBoolean() }.getOrElse(false)
+        }
+    }
+}
+
+dependencies {
+    implementation "io.github.mrsurge:electromux-runtime-arm64:${providers.gradleProperty('electromuxVersion').get()}"
+}
+
+def payload = file(providers.gradleProperty('calculatorPayload').get())
+android.sourceSets.main.assets.srcDir(new File(payload, 'assets'))
+android.sourceSets.main.res.srcDir(new File(payload, 'res'))
+android.signingConfigs.debug {
+    storeFile file(providers.gradleProperty('calculatorKeystore').get())
+    storePassword System.getenv('CALCULATOR_KEY_PASSWORD')
+    keyAlias 'calculator'
+    keyPassword System.getenv('CALCULATOR_KEY_PASSWORD')
+}
+
+android.buildTypes.release {
+    minifyEnabled true
+    shrinkResources false
+    signingConfig android.signingConfigs.debug
+    proguardFiles android.getDefaultProguardFile('proguard-android-optimize.txt')
+}

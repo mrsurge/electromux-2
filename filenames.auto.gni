@@ -553,6 +553,7 @@ auto_filenames = {
 
   lib_typecheck_sources = [
     "build/bundle/typecheck.mjs",
+    "lib/browser/android-eruda-plugins.ts",
     "lib/browser/api/app.ts",
     "lib/browser/api/auto-updater.ts",
     "lib/browser/api/auto-updater/auto-updater-msix.ts",
@@ -593,6 +594,8 @@ auto_filenames = {
     "lib/browser/api/touch-bar.ts",
     "lib/browser/api/tray.ts",
     "lib/browser/api/utility-process.ts",
+    "lib/browser/api/web-contents-history.ts",
+    "lib/browser/api/web-contents-navigation.ts",
     "lib/browser/api/web-contents.ts",
     "lib/browser/api/web-frame-main.ts",
     "lib/browser/guest-view-manager.ts",
@@ -650,6 +653,7 @@ auto_filenames = {
     "package.json",
     "tsconfig.electron.json",
     "tsconfig.json",
+    "typings/electromux-native-style.d.ts",
     "typings/internal-ambient.d.ts",
     "typings/internal-electron.d.ts",
   ]
@@ -685,6 +689,7 @@ auto_filenames = {
   ]
 
   browser_bundle_deps = [
+    "lib/browser/android-eruda-plugins.ts",
     "lib/browser/api/app.ts",
     "lib/browser/api/auto-updater.ts",
     "lib/browser/api/auto-updater/auto-updater-msix.ts",
@@ -725,6 +730,8 @@ auto_filenames = {
     "lib/browser/api/touch-bar.ts",
     "lib/browser/api/tray.ts",
     "lib/browser/api/utility-process.ts",
+    "lib/browser/api/web-contents-history.ts",
+    "lib/browser/api/web-contents-navigation.ts",
     "lib/browser/api/web-contents.ts",
     "lib/browser/api/web-frame-main.ts",
     "lib/browser/guest-view-manager.ts",

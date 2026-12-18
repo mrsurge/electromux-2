@@ -13,7 +13,9 @@
 #include "base/strings/string_split.h"
 #include "content/public/browser/browser_context.h"
 #include "content/public/browser/global_routing_id.h"
+#if !BUILDFLAG(IS_ANDROID)
 #include "extensions/browser/extension_navigation_ui_data.h"
+#endif
 #include "mojo/public/cpp/bindings/self_owned_receiver.h"
 #include "net/base/completion_repeating_callback.h"
 #include "net/base/load_flags.h"
@@ -25,9 +27,11 @@
 #include "services/network/public/cpp/features.h"
 #include "services/network/public/mojom/early_hints.mojom.h"
 #include "services/network/public/mojom/url_response_head.mojom.h"
+#if !BUILDFLAG(IS_ANDROID)
 #include "shell/browser/electron_browser_context.h"
 #include "shell/browser/net/asar/asar_url_loader_factory.h"
 #include "shell/browser/net/url_loader_factory_gate.h"
+#endif
 #include "shell/common/options_switches.h"
 #include "third_party/abseil-cpp/absl/strings/str_format.h"
 #include "url/origin.h"
@@ -146,6 +150,7 @@ void ProxyingURLLoaderFactory::InProgressRequest::UpdateRequestInfo() {
   // https://developer.chrome.com/extensions/webRequest#event-onBeforeRequest.
   network::ResourceRequest request_for_info = request_;
   request_for_info.request_initiator = original_initiator_;
+#if !BUILDFLAG(IS_ANDROID)
   info_.emplace(extensions::WebRequestInfoInitParams(
       request_id_,
       content::GlobalRenderFrameHostId(factory_->render_process_id_,
@@ -156,6 +161,9 @@ void ProxyingURLLoaderFactory::InProgressRequest::UpdateRequestInfo() {
       !(options_ & network::mojom::kURLLoadOptionSynchronous),
       factory_->IsForServiceWorkerScript(), factory_->navigation_id_));
 
+#else
+  info_.emplace(request_id_, content::GlobalRenderFrameHostId(factory_->render_process_id_,frame_routing_id_), request_for_info);
+#endif
   current_request_uses_header_client_ =
       factory_->url_loader_header_client_receiver_.is_bound() &&
       (for_cors_preflight_ || network_service_request_id_ != 0) &&
@@ -790,12 +798,16 @@ void ProxyingURLLoaderFactory::InProgressRequest::OnRequestError(
 
 ProxyingURLLoaderFactory::ProxyingURLLoaderFactory(
     api::WebRequest* web_request,
+#if !BUILDFLAG(IS_ANDROID)
     const HandlersMap& intercepted_handlers,
     base::WeakPtr<ElectronBrowserContext> browser_context,
+#endif
     int render_process_id,
     int frame_routing_id,
     uint64_t* request_id_generator,
+#if !BUILDFLAG(IS_ANDROID)
     std::unique_ptr<extensions::ExtensionNavigationUIData> navigation_ui_data,
+#endif
     std::optional<int64_t> navigation_id,
     mojo::PendingReceiver<network::mojom::URLLoaderFactory> loader_request,
     mojo::PendingRemote<network::mojom::URLLoaderFactory> target_factory_remote,
@@ -803,12 +815,16 @@ ProxyingURLLoaderFactory::ProxyingURLLoaderFactory(
         header_client_receiver,
     content::ContentBrowserClient::URLLoaderFactoryType loader_factory_type)
     : web_request_{web_request},
+#if !BUILDFLAG(IS_ANDROID)
       intercepted_handlers_(intercepted_handlers),
       browser_context_(std::move(browser_context)),
+#endif
       render_process_id_(render_process_id),
       frame_routing_id_(frame_routing_id),
       request_id_generator_(request_id_generator),
+#if !BUILDFLAG(IS_ANDROID)
       navigation_ui_data_(std::move(navigation_ui_data)),
+#endif
       navigation_id_(navigation_id),
       loader_factory_type_(loader_factory_type) {
   target_factory_.Bind(std::move(target_factory_remote));
@@ -854,6 +870,7 @@ void ProxyingURLLoaderFactory::CreateLoaderAndStart(
 
   mojo::Remote<network::mojom::URLLoaderFactory> override_target_factory;
 
+#if !BUILDFLAG(IS_ANDROID)
   // Check if user has intercepted this scheme.
   bool bypass_custom_protocol_handlers =
       options & kBypassCustomProtocolHandlers;
@@ -894,6 +911,10 @@ void ProxyingURLLoaderFactory::CreateLoaderAndStart(
           traffic_annotation, std::move(observed_target));
       return;
     }
+#else
+  if (!web_request_->HasListener() || !request.url.SchemeIsHTTPOrHTTPS()) {
+    auto& target_factory = target_factory_;
+#endif
     target_factory->CreateLoaderAndStart(std::move(loader), request_id, options,
                                          request, std::move(client),
                                          traffic_annotation);

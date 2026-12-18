@@ -1,0 +1,19 @@
+# Chromium's direct Android WebView reference host, without Electron integration.
+# See docs/electromux/BUILD_WORKSPACE.md. Do not import desktop all.gn here.
+target_os = "android"
+target_cpu = "arm64"
+enable_android_secondary_abi = false
+is_debug = false
+is_component_build = false
+symbol_level = 0
+blink_symbol_level = 0
+v8_symbol_level = 0
+chrome_pgo_phase = 0
+use_remoteexec = false
+use_siso = false
+android_static_analysis = "on"
+
+# Disable development assertions for the device scrolling comparison.
+dcheck_always_on = false
+enable_expensive_dchecks = false
+enable_java_asserts = false

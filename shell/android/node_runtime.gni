@@ -1,0 +1,18 @@
+# Browser-process Node integration remains opt-in while M2 is developed.
+declare_args() {
+  electromux_enable_node = false
+
+  # Real JavascriptEnvironment + UI-thread libuv pump; replaces the worker.
+  electromux_enable_ui_node = false
+
+  # Context ownership spike, separate from the Node runtime and UI library.
+  electromux_enable_context_bridge = false
+
+  # Native renderer acceptance diagnostics; no page APIs are injected.
+  electromux_enable_renderer_probe = false
+}
+
+assert(!electromux_enable_ui_node || electromux_enable_node)
+assert(!electromux_enable_renderer_probe ||
+       (electromux_enable_node && electromux_enable_ui_node &&
+        electromux_enable_context_bridge))

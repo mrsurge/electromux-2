@@ -5,7 +5,10 @@
 #ifndef ELECTRON_SHELL_BROWSER_API_ELECTRON_API_WEB_CONTENTS_H_
 #define ELECTRON_SHELL_BROWSER_API_ELECTRON_API_WEB_CONTENTS_H_
 
+#include "third_party/blink/public/mojom/page/draggable_region.mojom-forward.h"
 #include <map>
+#include <list>
+#include "build/build_config.h"
 #include <memory>
 #include <optional>
 #include <string>
@@ -18,9 +21,15 @@
 #include "base/memory/weak_ptr.h"
 #include "base/observer_list.h"
 #include "base/task/thread_pool.h"
-#include "chrome/browser/devtools/devtools_file_system_indexer.h"
-#include "chrome/browser/ui/exclusive_access/exclusive_access_context.h"  // nogncheck
-#include "chrome/browser/ui/exclusive_access/exclusive_access_manager.h"
+#if !BUILDFLAG(IS_ANDROID)
+#include "chrome/browser/devtools/devtools_file_system_indexer.h"  // nogncheck: desktop only
+#endif
+#if !BUILDFLAG(IS_ANDROID)
+#include "chrome/browser/ui/exclusive_access/exclusive_access_context.h"  // nogncheck: desktop only
+#endif
+#if !BUILDFLAG(IS_ANDROID)
+#include "chrome/browser/ui/exclusive_access/exclusive_access_manager.h"  // nogncheck: desktop only
+#endif
 #include "content/common/frame.mojom-forward.h"
 #include "content/public/browser/frame_tree_node_id.h"
 #include "content/public/browser/global_routing_id.h"
@@ -35,19 +44,29 @@
 #include "printing/buildflags/buildflags.h"
 #include "services/network/public/mojom/web_sandbox_flags.mojom-forward.h"
 #include "shell/browser/api/load_url_promises.h"
-#include "shell/browser/background_throttling_source.h"
+#if !BUILDFLAG(IS_ANDROID)
+#include "shell/browser/background_throttling_source.h"  // nogncheck: desktop only
+#endif
 #include "shell/browser/event_emitter_mixin.h"
 #include "shell/browser/extended_web_contents_observer.h"
-#include "shell/browser/osr/osr_paint_event.h"
+#if !BUILDFLAG(IS_ANDROID)
+#include "shell/browser/osr/osr_paint_event.h"  // nogncheck: desktop only
+#endif
 #include "shell/browser/preload_script.h"
-#include "shell/browser/ui/inspectable_web_contents_delegate.h"
-#include "shell/browser/ui/inspectable_web_contents_view_delegate.h"
+#if !BUILDFLAG(IS_ANDROID)
+#include "shell/browser/ui/inspectable_web_contents_delegate.h"  // nogncheck: desktop only
+#endif
+#if !BUILDFLAG(IS_ANDROID)
+#include "shell/browser/ui/inspectable_web_contents_view_delegate.h"  // nogncheck: desktop only
+#endif
 #include "shell/common/api/api.mojom-forward.h"
 #include "shell/common/gin_helper/cleaned_up_at_exit.h"
 #include "shell/common/gin_helper/constructible.h"
 #include "shell/common/gin_helper/pinnable.h"
 #include "shell/common/gin_helper/wrappable.h"
-#include "third_party/skia/include/core/SkRegion.h"
+#if !BUILDFLAG(IS_ANDROID)
+#include "third_party/skia/include/core/SkRegion.h"  // nogncheck: desktop only
+#endif
 #include "v8/include/cppgc/persistent.h"
 
 #if defined(TOOLKIT_VIEWS) && !BUILDFLAG(IS_MAC)
@@ -126,19 +145,26 @@ class FrameSubscriber;
 class Session;
 
 // Wrapper around the content::WebContents.
-class WebContents final : public ExclusiveAccessContext,
+class WebContents final :
+#if !BUILDFLAG(IS_ANDROID)
+                          public ExclusiveAccessContext,
+#endif
                           public gin_helper::DeprecatedWrappable<WebContents>,
                           public gin_helper::EventEmitterMixin<WebContents>,
                           public gin_helper::Constructible<WebContents>,
                           public gin_helper::Pinnable<WebContents>,
                           public gin_helper::CleanedUpAtExit,
-                          public content::WebContentsObserver,
+                          public content::WebContentsObserver
+#if !BUILDFLAG(IS_ANDROID)
+                          ,
                           public content::WebContentsDelegate,
                           private content::RenderWidgetHost::InputEventObserver,
                           public content::JavaScriptDialogManager,
                           public InspectableWebContentsDelegate,
                           public InspectableWebContentsViewDelegate,
-                          public BackgroundThrottlingSource {
+                          public BackgroundThrottlingSource
+#endif
+{
  public:
   enum class Type {
     kBackgroundPage,  // An extension background page.
@@ -199,6 +225,179 @@ class WebContents final : public ExclusiveAccessContext,
   // gin_helper::CleanedUpAtExit
   void WillBeDestroyed() override;
 
+#if BUILDFLAG(IS_ANDROID)
+  // Internal borrowed wrapper until the normal renderer/window module can run.
+  static gin_helper::Handle<WebContents> ForAndroidHost(
+      v8::Isolate* isolate, content::WebContents* contents);
+  void InitializeJS(v8::Isolate* isolate);
+  int32_t ID() const { return id_; }
+  v8::Local<v8::Value> Session(v8::Isolate* isolate);
+  v8::Local<v8::Value> Debugger(v8::Isolate* isolate);
+  api::Session* session() const { return session_.Get(); }
+  base::WeakPtr<WebContents> GetWeakPtr() { return weak_factory_.GetWeakPtr(); }
+  GURL GetURL() const;
+  std::u16string GetTitle() const;
+  void SetOwnerWindow(NativeWindow* window);
+  v8::Local<v8::Value> GetOwnerBrowserWindow(v8::Isolate* isolate);
+  std::string GetType() const;
+  void Focus();
+  v8::Local<v8::Value> CreateAndroidInspectorView(v8::Isolate* isolate);
+  void ConnectAndroidDevTools(WebContents* target);
+  bool IsDevToolsFocused();
+  content::RenderFrameHost* MainFrame() const;
+  void SetAndroidContextMenuObserved(bool observed) { android_context_menu_observed_ = observed; }
+  void Undo();
+  void Redo();
+  void Delete();
+  void Cut();
+  void Copy();
+  void Paste();
+  void PasteAndMatchStyle();
+  void SelectAll();
+  bool IsActiveAndroidDocumentFrame(content::RenderFrameHost* frame) const;
+  bool CanUseAndroidFrameApi(content::RenderFrameHost* frame) const;
+  bool HandleContextMenu(content::RenderFrameHost& frame,
+                         const content::ContextMenuParams& params);
+  void OnReadAvailableTypes(const content::ContextMenuParams& params,
+                            content::GlobalRenderFrameHostId frame,
+                            std::vector<std::u16string> types);
+  void UpdateAndroidDraggableRegions(
+      const std::vector<blink::mojom::DraggableRegionPtr>& regions);
+  void ClearAndroidDraggableRegions();
+  content::KeyboardEventProcessingResult PreHandleKeyboardEvent(
+      content::WebContents*, const input::NativeWebKeyboardEvent&);
+  static bool ShouldIgnoreMenuShortcutsFor(content::WebContents*);
+  void SetIgnoreMenuShortcuts(bool);
+  void SetZoomLevel(double level);
+  double GetZoomLevel() const;
+  void SetZoomFactor(gin_helper::ErrorThrower thrower, double factor);
+  double GetZoomFactor() const;
+  bool RebindAndroidHost(content::WebContents* replacement, NativeWindow* owner);
+  void NotifyAndroidRendererGone(NativeWindow* owner, bool crashed);
+  void Reload();
+  void ReloadIgnoringCache();
+  void Send(gin::Arguments* args);
+  void SendInternal(gin::Arguments* args);
+  void SendImpl(bool internal, gin::Arguments* args);
+  bool GetAndroidSandbox() const { return android_sandbox_; }
+  void SetAndroidSandbox(bool sandboxed) { android_sandbox_ = sandboxed; }
+  void Destroy();
+  void RenderViewDeleted(content::RenderViewHost*) override;
+  void SetNextChildWebPreferences(const gin_helper::Dictionary);
+  void DidOpenRequestedURL(content::WebContents* child, content::RenderFrameHost* opener,
+      const GURL&, const content::Referrer&, WindowOpenDisposition, ui::PageTransition,
+      bool, bool) override;
+  void SetAndroidChildSurface(int id) { android_child_surface_ = id; type_ = Type::kBrowserWindow; }
+  void CloseAndroidContents(gin::Arguments* args);
+  bool GetAndroidContextIsolation() const { return android_context_isolation_; }
+  void SetAndroidContextIsolation(bool isolated);
+  const std::optional<base::FilePath>& GetAndroidPreloadPath() const { return android_preload_path_; }
+  void SetAndroidPreloadPath(std::optional<base::FilePath> path) { android_preload_path_ = std::move(path); }
+  using DialogClosedCallback = content::JavaScriptDialogManager::DialogClosedCallback;
+  void NotifyUserActivation();
+  void RunBeforeUnloadDialog(content::WebContents*, content::RenderFrameHost*,
+                             bool is_reload, DialogClosedCallback callback);
+  void BeforeUnloadFired(content::WebContents*, bool proceed, bool* fire_unload);
+  void BeforeUnloadFired(bool proceed) override {}
+  void CloseContents(content::WebContents*);
+
+  void RunJavaScriptDialog(content::WebContents* contents,
+      content::RenderFrameHost* frame, content::JavaScriptDialogType type,
+      const std::u16string& message, const std::u16string& default_prompt,
+      DialogClosedCallback callback, bool* did_suppress_message);
+  void CancelDialogs(content::WebContents* contents, bool reset_state);
+  DialogClosedCallback ResyncFocusAfterDialog(DialogClosedCallback callback) { return callback; }
+  void SetAndroidDialogPreferences(bool disabled, bool safe, const std::string& message) {
+    android_disable_dialogs_ = disabled;
+    android_safe_dialogs_ = safe;
+    android_safe_dialogs_message_ = message;
+  }
+  v8::Local<v8::Value> GetLastWebPreferences(v8::Isolate* isolate) const;
+  void SendRendererStartupData(content::RenderFrameHost* frame, const GURL& url,
+                               const url::Origin& origin);
+  bool IsLoadingMainFrame() const;
+  mojom::ElectronFrame* MainFrameRenderer(v8::Isolate* isolate,
+                                         gin_helper::PromiseBase& promise);
+  v8::Local<v8::Promise> ExecuteJavaScriptInRenderer(
+      v8::Isolate* isolate, int world_id,
+      const std::vector<gin_helper::Dictionary>& sources, bool user_gesture);
+  v8::Local<v8::Promise> LoadURL(gin::Arguments* args, const std::string& url);
+  void DownloadURL(const GURL& url, gin::Arguments* args);
+  bool CanGoBack() const;
+  void GoBack();
+  bool CanGoForward() const;
+  void GoForward();
+  bool CanGoToOffset(int offset) const;
+  void GoToOffset(int offset);
+  void GoToIndex(int index);
+  int GetActiveIndex() const;
+  content::NavigationEntry* GetNavigationEntryAtIndex(int index) const;
+  bool RemoveNavigationEntryAtIndex(int index);
+  std::vector<content::NavigationEntry*> GetHistory() const;
+  void ClearHistory();
+  int GetHistoryLength() const;
+  std::string GetUserAgent();
+  v8::Local<v8::Promise> RestoreHistory(v8::Isolate* isolate,
+      gin_helper::ErrorThrower thrower, int index,
+      const std::vector<v8::Local<v8::Value>>& entries);
+ private:
+  WebContents(v8::Isolate* isolate, content::WebContents* contents);
+  ~WebContents() override;
+  void WebContentsDestroyed() override;
+  void BeforeUnloadDialogCancelled() override;
+  void DOMContentLoaded(content::RenderFrameHost* frame) override;
+  void DidFinishLoad(content::RenderFrameHost* frame, const GURL& url) override;
+  void DidFailLoad(content::RenderFrameHost* frame, const GURL& url, int code) override;
+  void ReadyToCommitNavigation(content::NavigationHandle* handle) override;
+  void DidStartNavigation(content::NavigationHandle* handle) override;
+  void DidFinishNavigation(content::NavigationHandle* handle) override;
+  void TitleWasSet(content::NavigationEntry* entry) override;
+  void NotifyPageTitleUpdated(const content::NavigationEntry* entry,
+                              bool from_same_document_history_navigation);
+  void DidStartLoading() override;
+  void DidStopLoading() override;
+  void RenderFrameCreated(content::RenderFrameHost* frame) override;
+  void RenderFrameDeleted(content::RenderFrameHost* frame) override;
+  void RenderFrameHostChanged(content::RenderFrameHost* old_host,
+                              content::RenderFrameHost* new_host) override;
+  void FrameDeleted(content::FrameTreeNodeId id) override;
+  void EmitLoadFailure(int code, const std::string& description,
+                       const GURL& url, bool main_frame);
+  void Detach();
+  bool CanGoToIndex(int index) const;
+  bool PostNavigationInRendererTeardown(base::OnceClosure navigate);
+  void PrimaryMainFrameRenderProcessGone(base::TerminationStatus status) override;
+  void EmitRenderProcessGone(base::TerminationStatus status, int exit_code);
+  bool BeginAndroidRendererRecovery(base::TerminationStatus status, int exit_code);
+  void FinishAndroidRendererRecovery();
+  void StartAndroidURL(const GURL& url);
+  std::optional<GURL> pending_unload_url_;
+  bool android_recovering_ = false;
+  bool android_gone_posted_ = false;
+  base::TerminationStatus android_exit_status_ = base::TERMINATION_STATUS_NORMAL_TERMINATION;
+  int android_exit_code_ = 0;
+  std::vector<base::OnceClosure> android_recovery_navigations_;
+  v8::Global<v8::Context> host_context_;
+  cppgc::Persistent<api::Debugger> debugger_;
+  cppgc::Persistent<api::Session> session_;
+  const int32_t id_;
+  base::WeakPtr<NativeWindow> owner_window_;
+  Type type_ = Type::kRemote;
+  LoadURLPromises load_url_promises_;
+  bool android_context_menu_observed_ = false;
+  bool android_sandbox_ = true;
+  int android_child_surface_ = 0;
+  bool android_context_isolation_ = true;
+  std::optional<base::FilePath> android_preload_path_;
+  bool js_initialized_ = false;
+  bool ignore_menu_shortcuts_ = false;
+  bool android_disable_dialogs_ = false;
+  bool android_safe_dialogs_ = false;
+  std::string android_safe_dialogs_message_;
+  bool destroying_ = false;
+  bool in_renderer_teardown_ = false;
+  base::WeakPtrFactory<WebContents> weak_factory_{this};
+#else
   void Destroy();
   void Close(std::optional<gin_helper::Dictionary> options);
   base::WeakPtr<WebContents> GetWeakPtr() { return weak_factory_.GetWeakPtr(); }
@@ -1023,6 +1222,7 @@ class WebContents final : public ExclusiveAccessContext,
   std::unique_ptr<DraggableRegionDebugger> draggable_region_debugger_;
 
   base::WeakPtrFactory<WebContents> weak_factory_{this};
+#endif
 };
 
 }  // namespace api

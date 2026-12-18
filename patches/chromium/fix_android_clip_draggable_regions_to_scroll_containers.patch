@@ -1,0 +1,64 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Sergio Perez <mrsergioperez@gmail.com>
+Subject: fix: clip Android draggable regions to visible scroll content
+
+diff --git a/third_party/blink/renderer/core/layout/layout_inline.cc b/third_party/blink/renderer/core/layout/layout_inline.cc
+index 734cf55332..415e78cf8f 100644
+--- a/third_party/blink/renderer/core/layout/layout_inline.cc
++++ b/third_party/blink/renderer/core/layout/layout_inline.cc
+@@ -23,6 +23,7 @@
+ 
+ #include "third_party/blink/renderer/core/layout/layout_inline.h"
+ 
++#include "build/build_config.h"
+ #include "cc/base/region.h"
+ #include "third_party/blink/renderer/core/css/resolver/style_resolver.h"
+ #include "third_party/blink/renderer/core/css/style_engine.h"
+@@ -953,6 +954,11 @@ void LayoutInline::AddDraggableRegions(Vector<DraggableRegionValue>& regions) {
+   region.bounds = PhysicalLinesBoundingBox();
+   // TODO(crbug.com/966048): We probably want to also cover continuations.
+ 
++#if BUILDFLAG(IS_ANDROID)
++  if (!MapToVisualRectInAncestorSpace(nullptr, region.bounds,
++                                      {VisualRectFlag::kIgnoreFilters}))
++    return;
++#else
+   LayoutObject* container = ContainingBlock();
+   if (!container)
+     container = this;
+@@ -961,6 +967,7 @@ void LayoutInline::AddDraggableRegions(Vector<DraggableRegionValue>& regions) {
+   // want to map visual rect (with clips applied).
+   region.bounds.offset += container->LocalToAbsolutePoint(
+       PhysicalOffset(), {MapCoordinatesMode::kIgnoreTransforms});
++#endif
+   regions.push_back(region);
+ }
+ 
+diff --git a/third_party/blink/renderer/core/layout/layout_object.cc b/third_party/blink/renderer/core/layout/layout_object.cc
+index ed6375d804..f4e70e56b1 100644
+--- a/third_party/blink/renderer/core/layout/layout_object.cc
++++ b/third_party/blink/renderer/core/layout/layout_object.cc
+@@ -28,6 +28,7 @@
+ 
+ #include "third_party/blink/renderer/core/layout/layout_object.h"
+ 
++#include "build/build_config.h"
+ #include <algorithm>
+ #include <memory>
+ #include <type_traits>
+@@ -4774,7 +4775,15 @@ void LayoutObject::AddDraggableRegions(Vector<DraggableRegionValue>& regions) {
+ 
+   auto* box = To<LayoutBox>(this);
+   PhysicalRect local_bounds = box->PhysicalBorderBoxRect();
++#if BUILDFLAG(IS_ANDROID)
++  // Scrolled-out controls must not subtract from a visible window drag handle.
++  PhysicalRect abs_bounds = local_bounds;
++  if (!MapToVisualRectInAncestorSpace(nullptr, abs_bounds,
++                                      {VisualRectFlag::kIgnoreFilters}))
++    return;
++#else
+   PhysicalRect abs_bounds = LocalToAbsoluteRect(local_bounds);
++#endif
+ 
+   DraggableRegionValue region;
+   region.draggable =

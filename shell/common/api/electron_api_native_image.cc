@@ -675,7 +675,7 @@ void Initialize(v8::Local<v8::Object> exports,
   native_image.SetMethod<&NativeImage::CreateFromNamedImage>(
       "createFromNamedImage");
   native_image.SetMethod<&NativeImage::CreateMenuSymbol>("createMenuSymbol");
-#if !BUILDFLAG(IS_LINUX)
+#if !BUILDFLAG(IS_LINUX) && !BUILDFLAG(IS_ANDROID)
   native_image.SetMethod<&NativeImage::CreateThumbnailFromPath>(
       "createThumbnailFromPath");
 #endif

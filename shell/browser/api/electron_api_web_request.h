@@ -23,10 +23,19 @@ namespace content {
 class BrowserContext;
 }
 
+#if BUILDFLAG(IS_ANDROID)
+namespace electromux::request_types {
+struct WebRequestInfo;
+enum class WebRequestResourceType : uint8_t;
+}
+namespace electron { namespace request_types = electromux::request_types; }
+#else
 namespace extensions {
 struct WebRequestInfo;
 enum class WebRequestResourceType : uint8_t;
 }  // namespace extensions
+namespace electron { namespace request_types = extensions; }
+#endif
 
 namespace gin {
 class Arguments;
@@ -103,40 +112,40 @@ class WebRequest final : public gin::Wrappable<WebRequest> {
       v8::Isolate* isolate) override;
 
   bool HasListener() const;
-  int OnBeforeRequest(extensions::WebRequestInfo* info,
+  int OnBeforeRequest(request_types::WebRequestInfo* info,
                       const network::ResourceRequest& request,
                       net::CompletionOnceCallback callback,
                       GURL* new_url);
-  int OnBeforeSendHeaders(extensions::WebRequestInfo* info,
+  int OnBeforeSendHeaders(request_types::WebRequestInfo* info,
                           const network::ResourceRequest& request,
                           BeforeSendHeadersCallback callback,
                           net::HttpRequestHeaders* headers);
   int OnHeadersReceived(
-      extensions::WebRequestInfo* info,
+      request_types::WebRequestInfo* info,
       const network::ResourceRequest& request,
       net::CompletionOnceCallback callback,
       const net::HttpResponseHeaders* original_response_headers,
       scoped_refptr<net::HttpResponseHeaders>* override_response_headers,
       GURL* allowed_unsafe_redirect_url);
-  void OnSendHeaders(extensions::WebRequestInfo* info,
+  void OnSendHeaders(request_types::WebRequestInfo* info,
                      const network::ResourceRequest& request,
                      const net::HttpRequestHeaders& headers);
-  AuthRequiredResponse OnAuthRequired(const extensions::WebRequestInfo* info,
+  AuthRequiredResponse OnAuthRequired(const request_types::WebRequestInfo* info,
                                       const net::AuthChallengeInfo& auth_info,
                                       AuthCallback callback,
                                       net::AuthCredentials* credentials);
-  void OnBeforeRedirect(extensions::WebRequestInfo* info,
+  void OnBeforeRedirect(request_types::WebRequestInfo* info,
                         const network::ResourceRequest& request,
                         const GURL& new_location);
-  void OnResponseStarted(extensions::WebRequestInfo* info,
+  void OnResponseStarted(request_types::WebRequestInfo* info,
                          const network::ResourceRequest& request);
-  void OnErrorOccurred(extensions::WebRequestInfo* info,
+  void OnErrorOccurred(request_types::WebRequestInfo* info,
                        const network::ResourceRequest& request,
                        int net_error);
-  void OnCompleted(extensions::WebRequestInfo* info,
+  void OnCompleted(request_types::WebRequestInfo* info,
                    const network::ResourceRequest& request,
                    int net_error);
-  void OnRequestWillBeDestroyed(extensions::WebRequestInfo* info);
+  void OnRequestWillBeDestroyed(request_types::WebRequestInfo* info);
 
   // Requests that only observer listeners match take the direct network path;
   // URLLoaderFactoryGate reports what they did afterwards, from the IO thread,
@@ -201,21 +210,21 @@ class WebRequest final : public gin::Wrappable<WebRequest> {
 
   template <typename... Args>
   void HandleSimpleEvent(SimpleEvent event,
-                         extensions::WebRequestInfo* info,
+                         request_types::WebRequestInfo* info,
                          Args... args);
 
   int HandleOnBeforeRequestResponseEvent(
-      extensions::WebRequestInfo* info,
+      request_types::WebRequestInfo* info,
       const network::ResourceRequest& request,
       net::CompletionOnceCallback callback,
       GURL* redirect_url);
   int HandleOnBeforeSendHeadersResponseEvent(
-      extensions::WebRequestInfo* info,
+      request_types::WebRequestInfo* info,
       const network::ResourceRequest& request,
       BeforeSendHeadersCallback callback,
       net::HttpRequestHeaders* headers);
   int HandleOnHeadersReceivedResponseEvent(
-      extensions::WebRequestInfo* info,
+      request_types::WebRequestInfo* info,
       const network::ResourceRequest& request,
       net::CompletionOnceCallback callback,
       const net::HttpResponseHeaders* original_response_headers,
@@ -238,7 +247,7 @@ class WebRequest final : public gin::Wrappable<WebRequest> {
    public:
     RequestFilter(std::set<URLPattern>,
                   std::set<URLPattern>,
-                  std::set<extensions::WebRequestResourceType>);
+                  std::set<request_types::WebRequestResourceType>);
     RequestFilter(const RequestFilter&);
     RequestFilter(RequestFilter&&);
     RequestFilter& operator=(const RequestFilter&);
@@ -251,20 +260,20 @@ class WebRequest final : public gin::Wrappable<WebRequest> {
                         RequestFilter* filter,
                         gin::Arguments* args,
                         bool is_match_pattern = true);
-    void AddType(extensions::WebRequestResourceType type);
+    void AddType(request_types::WebRequestResourceType type);
 
-    bool MatchesRequest(const extensions::WebRequestInfo* info) const;
+    bool MatchesRequest(const request_types::WebRequestInfo* info) const;
     // Bit per WebRequestResourceType; all bits when no type filter was given.
     uint32_t TypeMask() const;
 
    private:
     bool MatchesURL(const GURL& url,
                     const std::set<URLPattern>& patterns) const;
-    bool MatchesType(extensions::WebRequestResourceType type) const;
+    bool MatchesType(request_types::WebRequestResourceType type) const;
 
     std::set<URLPattern> include_url_patterns_;
     std::set<URLPattern> exclude_url_patterns_;
-    std::set<extensions::WebRequestResourceType> types_;
+    std::set<request_types::WebRequestResourceType> types_;
   };
 
   struct SimpleListenerInfo {
@@ -293,8 +302,10 @@ class WebRequest final : public gin::Wrappable<WebRequest> {
   // session's InterceptState.
   void UpdateInterceptState();
 
+#if !BUILDFLAG(IS_ANDROID)
   struct ObservedRequest;
   std::map<uint64_t, std::unique_ptr<ObservedRequest>> observed_requests_;
+#endif
 
   gin::WeakCellFactory<WebRequest> weak_factory_{this};
 };

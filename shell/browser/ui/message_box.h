@@ -14,6 +14,9 @@
 #include "build/build_config.h"
 #include "ui/gfx/image/image_skia.h"
 #include "ui/gfx/native_ui_types.h"
+#if BUILDFLAG(IS_ANDROID)
+#include "shell/android/native_style.h"
+#endif
 
 namespace electron {
 
@@ -42,6 +45,11 @@ struct MessageBoxSettings {
   bool checkbox_checked = false;
   gfx::ImageSkia icon;
   int text_width = 0;
+#if BUILDFLAG(IS_ANDROID)
+  electromux::style::Hints presentation_hints;
+  std::vector<electromux::style::Hints> button_hints;
+  std::map<std::string, electromux::style::Hints> part_hints;
+#endif
 
   MessageBoxSettings();
   MessageBoxSettings(const MessageBoxSettings&);

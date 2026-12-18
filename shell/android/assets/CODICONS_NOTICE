@@ -1,0 +1,11 @@
+Microsoft Codicons picker assets
+Copyright Microsoft Corporation and Codicons contributors.
+Source: https://github.com/microsoft/vscode-codicons
+Revision: 8d1826a9bce0a52283ecaeb63499c149e97a4f14
+Icons licensed under Creative Commons Attribution 4.0 International:
+https://creativecommons.org/licenses/by/4.0/
+The full upstream icon license is included as CODICONS_LICENSE.
+
+Electromux converts the eight vendored SVG path assets to Android VectorDrawable
+XML and applies native text-color tint and 20dp display sizing. Original path
+geometry is preserved. See third_party/codicons in the corresponding source tree.

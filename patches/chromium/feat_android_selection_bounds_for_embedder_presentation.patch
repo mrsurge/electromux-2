@@ -1,0 +1,43 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Sergio Perez <mrsergioperez@gmail.com>
+Subject: feat: expose current Android selection bounds to embedders
+
+Expose the existing copied selection rectangle in containing-view pixels.
+No selection, gesture or action-mode behavior is changed.
+
+diff --git a/content/public/android/java/src/org/chromium/content/browser/selection/SelectionPopupControllerImpl.java b/content/public/android/java/src/org/chromium/content/browser/selection/SelectionPopupControllerImpl.java
+index 60d61e21af..a506078180 100644
+--- a/content/public/android/java/src/org/chromium/content/browser/selection/SelectionPopupControllerImpl.java
++++ b/content/public/android/java/src/org/chromium/content/browser/selection/SelectionPopupControllerImpl.java
+@@ -1350,7 +1350,8 @@ public class SelectionPopupControllerImpl extends ActionModeCallbackHelper
+         outRect.set(getSelectionRectRelativeToContainingView());
+     }
+ 
+-    private Rect getSelectionRectRelativeToContainingView() {
++    @Override
++    public Rect getSelectionRectRelativeToContainingView() {
+         float deviceScale = getDeviceScaleFactor();
+         Rect viewSelectionRect =
+                 new Rect(
+diff --git a/content/public/android/java/src/org/chromium/content_public/browser/SelectionPopupController.java b/content/public/android/java/src/org/chromium/content_public/browser/SelectionPopupController.java
+index 2e50e001aa..18ca212c98 100644
+--- a/content/public/android/java/src/org/chromium/content_public/browser/SelectionPopupController.java
++++ b/content/public/android/java/src/org/chromium/content_public/browser/SelectionPopupController.java
+@@ -4,6 +4,7 @@
+ 
+ package org.chromium.content_public.browser;
+ 
++import android.graphics.Rect;
+ import android.view.ActionMode;
+ import android.view.textclassifier.TextClassifier;
+ 
+@@ -101,6 +102,9 @@ public interface SelectionPopupController {
+      */
+     boolean hasSelection();
+ 
++    /** A copy of the current selection bounds in containing-view physical pixels. */
++    Rect getSelectionRectRelativeToContainingView();
++
+     /** Hide action mode and put into destroyed state. */
+     void destroySelectActionMode();
+ 

@@ -324,10 +324,6 @@ void NativeWindow::FlushPendingRootLayout(views::View* view) {
     widget->LayoutRootViewIfNecessary();
 }
 
-bool NativeWindow::IsClosed() const {
-  return is_closed_;
-}
-
 bool NativeWindow::IsInAppShim() const {
   return false;
 }
@@ -547,33 +543,6 @@ void NativeWindow::NotifyWindowRequestPreferredWidth(int* width) {
   observers_.Notify(&NativeWindowObserver::RequestPreferredWidth, width);
 }
 
-void NativeWindow::NotifyWindowCloseButtonClicked() {
-  // First ask the observers whether we want to close.
-  bool prevent_default = false;
-  observers_.Notify(&NativeWindowObserver::WillCloseWindow, &prevent_default);
-  if (prevent_default) {
-    WindowList::WindowCloseCancelled(this);
-    return;
-  }
-
-  // Then ask the observers how should we close the window.
-  observers_.Notify(&NativeWindowObserver::OnCloseButtonClicked,
-                    &prevent_default);
-  if (prevent_default)
-    return;
-
-  CloseImmediately();
-}
-
-void NativeWindow::NotifyWindowClosed() {
-  if (is_closed_)
-    return;
-
-  is_closed_ = true;
-  observers_.Notify(&NativeWindowObserver::OnWindowClosed);
-
-  WindowList::RemoveWindow(this);
-}
 
 void NativeWindow::NotifyWindowQueryEndSession(
     const std::vector<std::string>& reasons,
@@ -599,13 +568,6 @@ void NativeWindow::NotifyWindowIsKeyChanged(bool is_key) {
   observers_.Notify(&NativeWindowObserver::OnWindowIsKeyChanged, is_key);
 }
 
-void NativeWindow::NotifyWindowShow() {
-  observers_.Notify(&NativeWindowObserver::OnWindowShow);
-}
-
-void NativeWindow::NotifyWindowHide() {
-  observers_.Notify(&NativeWindowObserver::OnWindowHide);
-}
 
 void NativeWindow::NotifyWindowMaximize() {
   // A restoration-initiated maximize transition has completed; lift the guard

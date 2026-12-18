@@ -1,0 +1,32 @@
+From 151d0f17de79513dc35c43a7c89378f22fd18bbd Mon Sep 17 00:00:00 2001
+From: Sergio Perez <mrsergioperez@gmail.com>
+Date: Mon, 9 Nov 2026 09:45:33 -0600
+Subject: [PATCH] fix: support cppgc objects in legacy Gin wrapper lookup
+
+---
+ gin/wrapper_info.cc | 11 +++++++----
+ 1 file changed, 7 insertions(+), 4 deletions(-)
+
+diff --git a/gin/wrapper_info.cc b/gin/wrapper_info.cc
+index a0203babac..3d553743ee 100644
+--- a/gin/wrapper_info.cc
++++ b/gin/wrapper_info.cc
+@@ -10,11 +10,14 @@ namespace gin {
+ DeprecatedWrapperInfo* DeprecatedWrapperInfo::From(
+     v8::Local<v8::Object> object) {
+   if (object->InternalFieldCount() != kNumberOfInternalFields)
+-    return NULL;
++    return nullptr;
++  // A cppgc-managed gin::Wrappable has the same number of internal fields but
++  // leaves them null, keeping its native pointer on the unified heap instead,
++  // so the field can be null even though the count matched.
+   DeprecatedWrapperInfo* info = static_cast<DeprecatedWrapperInfo*>(
+-      object->GetAlignedPointerFromInternalField(kWrapperInfoIndex,
+-                                                 kDeprecatedData));
+-  return info->embedder == kEmbedderNativeGin ? info : NULL;
++      object->GetAlignedPointerFromInternalField(
++          kWrapperInfoIndex, v8::kEmbedderDataTypeTagDefault));
++  return info && info->embedder == kEmbedderNativeGin ? info : nullptr;
+ }
+ 
+ }  // namespace gin

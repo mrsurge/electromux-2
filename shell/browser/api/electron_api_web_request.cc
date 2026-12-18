@@ -15,9 +15,14 @@
 #include "base/task/sequenced_task_runner.h"
 #include "base/values.h"
 #include "content/public/browser/web_contents.h"
+#if !BUILDFLAG(IS_ANDROID)
 #include "extensions/browser/api/web_request/web_request_info.h"
 #include "extensions/browser/extension_navigation_ui_data.h"
 #include "extensions/common/api/web_request/web_request_resource_type.h"
+#else
+#include "shell/android/web_request_info.h"
+#include "shell/common/gin_helper/node_entry_scope.h"
+#endif
 #include "extensions/common/url_pattern.h"
 #include "gin/converter.h"
 #include "gin/dictionary.h"
@@ -29,10 +34,16 @@
 #include "shell/browser/api/electron_api_session.h"
 #include "shell/browser/api/electron_api_web_contents.h"
 #include "shell/browser/api/electron_api_web_frame_main.h"
+#if !BUILDFLAG(IS_ANDROID)
 #include "shell/browser/electron_browser_client.h"
+#endif
+#if !BUILDFLAG(IS_ANDROID)
 #include "shell/browser/electron_browser_context.h"
+#endif
 #include "shell/browser/javascript_environment.h"
+#if !BUILDFLAG(IS_ANDROID)
 #include "shell/browser/login_handler.h"
+#endif
 #include "shell/browser/net/url_loader_factory_gate.h"
 #include "shell/common/gin_converters/callback_converter.h"
 #include "shell/common/gin_converters/frame_converter.h"
@@ -46,27 +57,27 @@
 
 static constexpr auto ResourceTypes =
     base::MakeFixedFlatMap<std::string_view,
-                           extensions::WebRequestResourceType>({
-        {"cspReport", extensions::WebRequestResourceType::CSP_REPORT},
-        {"font", extensions::WebRequestResourceType::FONT},
-        {"image", extensions::WebRequestResourceType::IMAGE},
-        {"mainFrame", extensions::WebRequestResourceType::MAIN_FRAME},
-        {"media", extensions::WebRequestResourceType::MEDIA},
-        {"object", extensions::WebRequestResourceType::OBJECT},
-        {"ping", extensions::WebRequestResourceType::PING},
-        {"script", extensions::WebRequestResourceType::SCRIPT},
-        {"stylesheet", extensions::WebRequestResourceType::STYLESHEET},
-        {"subFrame", extensions::WebRequestResourceType::SUB_FRAME},
-        {"webSocket", extensions::WebRequestResourceType::WEB_SOCKET},
-        {"xhr", extensions::WebRequestResourceType::XHR},
+                           electron::request_types::WebRequestResourceType>({
+        {"cspReport", electron::request_types::WebRequestResourceType::CSP_REPORT},
+        {"font", electron::request_types::WebRequestResourceType::FONT},
+        {"image", electron::request_types::WebRequestResourceType::IMAGE},
+        {"mainFrame", electron::request_types::WebRequestResourceType::MAIN_FRAME},
+        {"media", electron::request_types::WebRequestResourceType::MEDIA},
+        {"object", electron::request_types::WebRequestResourceType::OBJECT},
+        {"ping", electron::request_types::WebRequestResourceType::PING},
+        {"script", electron::request_types::WebRequestResourceType::SCRIPT},
+        {"stylesheet", electron::request_types::WebRequestResourceType::STYLESHEET},
+        {"subFrame", electron::request_types::WebRequestResourceType::SUB_FRAME},
+        {"webSocket", electron::request_types::WebRequestResourceType::WEB_SOCKET},
+        {"xhr", electron::request_types::WebRequestResourceType::XHR},
     });
 
 namespace gin {
 
 template <>
-struct Converter<extensions::WebRequestResourceType> {
+struct Converter<electron::request_types::WebRequestResourceType> {
   static v8::Local<v8::Value> ToV8(v8::Isolate* isolate,
-                                   extensions::WebRequestResourceType type) {
+                                   electron::request_types::WebRequestResourceType type) {
     for (const auto& [name, val] : ResourceTypes)
       if (type == val)
         return StringToV8(isolate, name);
@@ -81,11 +92,11 @@ namespace electron::api {
 
 namespace {
 
-extensions::WebRequestResourceType ParseResourceType(std::string_view value) {
+electron::request_types::WebRequestResourceType ParseResourceType(std::string_view value) {
   if (auto iter = ResourceTypes.find(value); iter != ResourceTypes.end())
     return iter->second;
 
-  return extensions::WebRequestResourceType::OTHER;
+  return electron::request_types::WebRequestResourceType::OTHER;
 }
 
 // Convert HttpResponseHeaders to V8.
@@ -109,7 +120,7 @@ v8::Local<v8::Value> HttpResponseHeadersToV8(
 
 // Overloaded by multiple types to fill the |details| object.
 void ToDictionary(gin_helper::Dictionary* details,
-                  const extensions::WebRequestInfo* info) {
+                  const electron::request_types::WebRequestInfo* info) {
   details->Set("id", info->id);
   details->Set("url", info->url);
   details->Set("method", info->method);
@@ -210,6 +221,7 @@ CalculateOnBeforeSendHeadersDelta(const net::HttpRequestHeaders* old_headers,
   return std::make_pair(modified_request_headers, deleted_request_headers);
 }
 
+#if !BUILDFLAG(IS_ANDROID)
 WebRequest* ForObservedRequest(
     const base::WeakPtr<ElectronBrowserContext>& browser_context) {
   if (!browser_context)
@@ -219,6 +231,7 @@ WebRequest* ForObservedRequest(
   return WebRequest::FromOrCreate(isolate, browser_context.get());
 }
 
+#endif
 }  // namespace
 
 const gin::WrapperInfo WebRequest::kWrapperInfo =
@@ -227,7 +240,7 @@ const gin::WrapperInfo WebRequest::kWrapperInfo =
 WebRequest::RequestFilter::RequestFilter(
     std::set<URLPattern> include_url_patterns,
     std::set<URLPattern> exclude_url_patterns,
-    std::set<extensions::WebRequestResourceType> types)
+    std::set<electron::request_types::WebRequestResourceType> types)
     : include_url_patterns_(std::move(include_url_patterns)),
       exclude_url_patterns_(std::move(exclude_url_patterns)),
       types_(std::move(types)) {}
@@ -250,7 +263,7 @@ void WebRequest::RequestFilter::AddUrlPattern(URLPattern pattern,
 }
 
 void WebRequest::RequestFilter::AddType(
-    extensions::WebRequestResourceType type) {
+    electron::request_types::WebRequestResourceType type) {
   types_.insert(type);
 }
 
@@ -268,12 +281,12 @@ bool WebRequest::RequestFilter::MatchesURL(
 }
 
 bool WebRequest::RequestFilter::MatchesType(
-    extensions::WebRequestResourceType type) const {
+    electron::request_types::WebRequestResourceType type) const {
   return types_.empty() || types_.contains(type);
 }
 
 bool WebRequest::RequestFilter::MatchesRequest(
-    const extensions::WebRequestInfo* info) const {
+    const electron::request_types::WebRequestInfo* info) const {
   // Matches URL and type, and does not match exclude URL.
   return MatchesURL(info->url, include_url_patterns_) &&
          !MatchesURL(info->url, exclude_url_patterns_) &&
@@ -310,7 +323,7 @@ void WebRequest::RequestFilter::AddUrlPatterns(
 
 struct WebRequest::BlockedRequest {
   BlockedRequest() = default;
-  raw_ptr<const extensions::WebRequestInfo> request = nullptr;
+  raw_ptr<const electron::request_types::WebRequestInfo> request = nullptr;
   net::CompletionOnceCallback callback;
   // Only used for onBeforeSendHeaders.
   BeforeSendHeadersCallback before_send_headers_callback;
@@ -329,7 +342,9 @@ struct WebRequest::BlockedRequest {
   // Only used for onBeforeRequest.
   raw_ptr<GURL> new_url = nullptr;
   // Owns the LoginHandler while waiting for auth credentials.
+#if !BUILDFLAG(IS_ANDROID)
   std::unique_ptr<LoginHandler> login_handler;
+#endif
 };
 
 WebRequest::SimpleListenerInfo::SimpleListenerInfo(RequestFilter filter_,
@@ -353,15 +368,18 @@ WebRequest::~WebRequest() = default;
 gin::ObjectTemplateBuilder WebRequest::GetObjectTemplateBuilder(
     v8::Isolate* isolate) {
   return gin::Wrappable<WebRequest>::GetObjectTemplateBuilder(isolate)
+#if !BUILDFLAG(IS_ANDROID)
       .SetMethod(
           "onBeforeRequest",
           &WebRequest::SetResponseListener<ResponseEvent::kOnBeforeRequest>)
+#endif
       .SetMethod(
           "onBeforeSendHeaders",
           &WebRequest::SetResponseListener<ResponseEvent::kOnBeforeSendHeaders>)
       .SetMethod(
           "onHeadersReceived",
           &WebRequest::SetResponseListener<ResponseEvent::kOnHeadersReceived>)
+#if !BUILDFLAG(IS_ANDROID)
       .SetMethod("onSendHeaders",
                  &WebRequest::SetSimpleListener<SimpleEvent::kOnSendHeaders>)
       .SetMethod("onBeforeRedirect",
@@ -373,6 +391,9 @@ gin::ObjectTemplateBuilder WebRequest::GetObjectTemplateBuilder(
                  &WebRequest::SetSimpleListener<SimpleEvent::kOnErrorOccurred>)
       .SetMethod("onCompleted",
                  &WebRequest::SetSimpleListener<SimpleEvent::kOnCompleted>);
+#else
+      ;
+#endif
 }
 
 const gin::WrapperInfo* WebRequest::wrapper_info() const {
@@ -392,7 +413,7 @@ bool WebRequest::HasListener() const {
   return !(simple_listeners_.empty() && response_listeners_.empty());
 }
 
-int WebRequest::OnBeforeRequest(extensions::WebRequestInfo* info,
+int WebRequest::OnBeforeRequest(electron::request_types::WebRequestInfo* info,
                                 const network::ResourceRequest& request,
                                 net::CompletionOnceCallback callback,
                                 GURL* new_url) {
@@ -401,7 +422,7 @@ int WebRequest::OnBeforeRequest(extensions::WebRequestInfo* info,
 }
 
 int WebRequest::HandleOnBeforeRequestResponseEvent(
-    extensions::WebRequestInfo* request_info,
+    electron::request_types::WebRequestInfo* request_info,
     const network::ResourceRequest& request,
     net::CompletionOnceCallback callback,
     GURL* new_url) {
@@ -420,6 +441,11 @@ int WebRequest::HandleOnBeforeRequestResponseEvent(
 
   v8::Isolate* isolate = JavascriptEnvironment::GetIsolate();
   v8::HandleScope handle_scope(isolate);
+#if BUILDFLAG(IS_ANDROID)
+  auto context = GetWrapper(isolate).ToLocalChecked()->GetCreationContextChecked(isolate);
+  v8::Context::Scope scope(context);
+  gin_helper::NodeEntryScope callbacks(context, context->Global());
+#endif
   gin_helper::Dictionary details(isolate, v8::Object::New(isolate));
   FillDetails(&details, request_info, request, *new_url);
   if (request.request_body)
@@ -460,7 +486,7 @@ void WebRequest::OnBeforeRequestListenerResult(uint64_t id,
       FROM_HERE, base::BindOnce(std::move(request.callback), result));
 }
 
-int WebRequest::OnBeforeSendHeaders(extensions::WebRequestInfo* info,
+int WebRequest::OnBeforeSendHeaders(electron::request_types::WebRequestInfo* info,
                                     const network::ResourceRequest& request,
                                     BeforeSendHeadersCallback callback,
                                     net::HttpRequestHeaders* headers) {
@@ -469,7 +495,7 @@ int WebRequest::OnBeforeSendHeaders(extensions::WebRequestInfo* info,
 }
 
 int WebRequest::HandleOnBeforeSendHeadersResponseEvent(
-    extensions::WebRequestInfo* request_info,
+    electron::request_types::WebRequestInfo* request_info,
     const network::ResourceRequest& request,
     BeforeSendHeadersCallback callback,
     net::HttpRequestHeaders* headers) {
@@ -489,6 +515,11 @@ int WebRequest::HandleOnBeforeSendHeadersResponseEvent(
 
   v8::Isolate* isolate = JavascriptEnvironment::GetIsolate();
   v8::HandleScope handle_scope(isolate);
+#if BUILDFLAG(IS_ANDROID)
+  auto context = GetWrapper(isolate).ToLocalChecked()->GetCreationContextChecked(isolate);
+  v8::Context::Scope scope(context);
+  gin_helper::NodeEntryScope callbacks(context, context->Global());
+#endif
   gin_helper::Dictionary details(isolate, v8::Object::New(isolate));
   FillDetails(&details, request_info, request, *headers);
   if (request.request_body)
@@ -549,7 +580,7 @@ void WebRequest::OnBeforeSendHeadersListenerResult(
 }
 
 int WebRequest::OnHeadersReceived(
-    extensions::WebRequestInfo* info,
+    electron::request_types::WebRequestInfo* info,
     const network::ResourceRequest& request,
     net::CompletionOnceCallback callback,
     const net::HttpResponseHeaders* original_response_headers,
@@ -561,7 +592,7 @@ int WebRequest::OnHeadersReceived(
 }
 
 int WebRequest::HandleOnHeadersReceivedResponseEvent(
-    extensions::WebRequestInfo* request_info,
+    electron::request_types::WebRequestInfo* request_info,
     const network::ResourceRequest& request,
     net::CompletionOnceCallback callback,
     const net::HttpResponseHeaders* original_response_headers,
@@ -584,6 +615,11 @@ int WebRequest::HandleOnHeadersReceivedResponseEvent(
 
   v8::Isolate* isolate = JavascriptEnvironment::GetIsolate();
   v8::HandleScope handle_scope(isolate);
+#if BUILDFLAG(IS_ANDROID)
+  auto context = GetWrapper(isolate).ToLocalChecked()->GetCreationContextChecked(isolate);
+  v8::Context::Scope scope(context);
+  gin_helper::NodeEntryScope callbacks(context, context->Global());
+#endif
   gin_helper::Dictionary details(isolate, v8::Object::New(isolate));
   FillDetails(&details, request_info, request);
 
@@ -636,14 +672,15 @@ void WebRequest::OnHeadersReceivedListenerResult(
       FROM_HERE, base::BindOnce(std::move(request.callback), result));
 }
 
-void WebRequest::OnSendHeaders(extensions::WebRequestInfo* info,
+void WebRequest::OnSendHeaders(electron::request_types::WebRequestInfo* info,
                                const network::ResourceRequest& request,
                                const net::HttpRequestHeaders& headers) {
   HandleSimpleEvent(SimpleEvent::kOnSendHeaders, info, request, headers);
 }
 
+#if !BUILDFLAG(IS_ANDROID)
 WebRequest::AuthRequiredResponse WebRequest::OnAuthRequired(
-    const extensions::WebRequestInfo* request_info,
+    const electron::request_types::WebRequestInfo* request_info,
     const net::AuthChallengeInfo& auth_info,
     WebRequest::AuthCallback callback,
     net::AuthCredentials* credentials) {
@@ -673,19 +710,20 @@ WebRequest::AuthRequiredResponse WebRequest::OnAuthRequired(
   return AuthRequiredResponse::AUTH_REQUIRED_RESPONSE_IO_PENDING;
 }
 
-void WebRequest::OnBeforeRedirect(extensions::WebRequestInfo* info,
+#endif
+void WebRequest::OnBeforeRedirect(electron::request_types::WebRequestInfo* info,
                                   const network::ResourceRequest& request,
                                   const GURL& new_location) {
   HandleSimpleEvent(SimpleEvent::kOnBeforeRedirect, info, request,
                     new_location);
 }
 
-void WebRequest::OnResponseStarted(extensions::WebRequestInfo* info,
+void WebRequest::OnResponseStarted(electron::request_types::WebRequestInfo* info,
                                    const network::ResourceRequest& request) {
   HandleSimpleEvent(SimpleEvent::kOnResponseStarted, info, request);
 }
 
-void WebRequest::OnErrorOccurred(extensions::WebRequestInfo* info,
+void WebRequest::OnErrorOccurred(electron::request_types::WebRequestInfo* info,
                                  const network::ResourceRequest& request,
                                  int net_error) {
   blocked_requests_.erase(info->id);
@@ -693,7 +731,7 @@ void WebRequest::OnErrorOccurred(extensions::WebRequestInfo* info,
   HandleSimpleEvent(SimpleEvent::kOnErrorOccurred, info, request, net_error);
 }
 
-void WebRequest::OnCompleted(extensions::WebRequestInfo* info,
+void WebRequest::OnCompleted(electron::request_types::WebRequestInfo* info,
                              const network::ResourceRequest& request,
                              int net_error) {
   blocked_requests_.erase(info->id);
@@ -701,7 +739,7 @@ void WebRequest::OnCompleted(extensions::WebRequestInfo* info,
   HandleSimpleEvent(SimpleEvent::kOnCompleted, info, request, net_error);
 }
 
-void WebRequest::OnRequestWillBeDestroyed(extensions::WebRequestInfo* info) {
+void WebRequest::OnRequestWillBeDestroyed(electron::request_types::WebRequestInfo* info) {
   blocked_requests_.erase(info->id);
 }
 
@@ -761,7 +799,7 @@ void WebRequest::SetListener(Event event,
 
   for (const std::string& filter_type : filter_types) {
     auto type = ParseResourceType(filter_type);
-    if (type != extensions::WebRequestResourceType::OTHER) {
+    if (type != electron::request_types::WebRequestResourceType::OTHER) {
       filter.AddType(type);
     } else {
       args->ThrowTypeError("Invalid type " + filter_type);
@@ -785,6 +823,7 @@ void WebRequest::SetListener(Event event,
 }
 
 void WebRequest::UpdateInterceptState() {
+#if !BUILDFLAG(IS_ANDROID)
   if (!browser_context_)
     return;
   uint32_t blocking = 0, observers = 0;
@@ -793,8 +832,10 @@ void WebRequest::UpdateInterceptState() {
   for (const auto& [event, info] : simple_listeners_)
     observers |= info.filter.TypeMask();
   browser_context_->intercept_state()->SetListenerTypes(blocking, observers);
+#endif
 }
 
+#if !BUILDFLAG(IS_ANDROID)
 struct WebRequest::ObservedRequest {
   ObservedRequest(uint64_t id,
                   content::GlobalRenderFrameHostId frame,
@@ -806,8 +847,8 @@ struct WebRequest::ObservedRequest {
   // WebRequestInfo is immutable; like ProxyingURLLoaderFactory, build a fresh
   // one (same id) when a redirect changes the request.
   void RebuildInfo() {
-    info = std::make_unique<extensions::WebRequestInfo>(
-        extensions::WebRequestInfoInitParams(
+    info = std::make_unique<electron::request_types::WebRequestInfo>(
+        electron::request_types::WebRequestInfoInitParams(
             id, frame, nullptr, request, /*is_download=*/false,
             /*is_async=*/true, /*is_service_worker_script=*/false,
             /*navigation_id=*/std::nullopt));
@@ -816,7 +857,7 @@ struct WebRequest::ObservedRequest {
   const uint64_t id;
   const content::GlobalRenderFrameHostId frame;
   network::ResourceRequest request;
-  std::unique_ptr<extensions::WebRequestInfo> info;
+  std::unique_ptr<electron::request_types::WebRequestInfo> info;
 };
 
 // static
@@ -912,9 +953,10 @@ void WebRequest::ObservedRequestFinished(
   self->OnRequestWillBeDestroyed(observed->info.get());
 }
 
+#endif
 template <typename... Args>
 void WebRequest::HandleSimpleEvent(SimpleEvent event,
-                                   extensions::WebRequestInfo* request_info,
+                                   electron::request_types::WebRequestInfo* request_info,
                                    Args... args) {
   const auto iter = simple_listeners_.find(event);
   if (iter == std::end(simple_listeners_))
@@ -926,6 +968,11 @@ void WebRequest::HandleSimpleEvent(SimpleEvent event,
 
   v8::Isolate* isolate = JavascriptEnvironment::GetIsolate();
   v8::HandleScope handle_scope(isolate);
+#if BUILDFLAG(IS_ANDROID)
+  auto context = GetWrapper(isolate).ToLocalChecked()->GetCreationContextChecked(isolate);
+  v8::Context::Scope scope(context);
+  gin_helper::NodeEntryScope callbacks(context, context->Global());
+#endif
   gin_helper::Dictionary details(isolate, v8::Object::New(isolate));
   FillDetails(&details, request_info, args...);
   info.listener.Run(gin::ConvertToV8(isolate, details));

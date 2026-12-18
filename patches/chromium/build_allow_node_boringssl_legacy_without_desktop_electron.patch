@@ -1,0 +1,26 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Sergio Perez <mrsergioperez@gmail.com>
+Date: Sun, 08 Nov 2026 14:46:47 -0600
+Subject: build: allow Node BoringSSL legacy without desktop Electron
+
+Preserve the existing default while allowing an opt-in direct Android Node
+consumer to link the same Electron-managed legacy BoringSSL implementations.
+
+diff --git a/third_party/boringssl/BUILD.gn b/third_party/boringssl/BUILD.gn
+index 09098bcc751c2c66e5cbc4d1a614de839ba211dc..7fd8111c59ae972694179fa67c71ac32d411f65e 100644
+--- a/third_party/boringssl/BUILD.gn
++++ b/third_party/boringssl/BUILD.gn
+@@ -54,7 +54,12 @@ all_sources += [
+   "decrepit/ripemd/ripemd.cc",
+ ]
+ 
+-if (is_electron_build) {
++declare_args() {
++  # Direct Android Node consumers need these without enabling desktop Electron.
++  enable_electron_boringssl_legacy = is_electron_build
++}
++
++if (enable_electron_boringssl_legacy) {
+   # Needed to build a nodejs-compatible boringssl.
+   all_sources += [
+     "decrepit/evp/evp_do_all.cc",

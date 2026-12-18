@@ -1,0 +1,53 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Sergio Perez <mrsergioperez@gmail.com>
+Date: Tue, 10 Nov 2026 05:44:51 GMT
+Subject: feat: let Android embedders open selected documents on the fs worker
+
+diff --git a/deps/uv/src/unix/fs.c b/deps/uv/src/unix/fs.c
+index 08a16132..fe8ec842 100644
+--- a/deps/uv/src/unix/fs.c
++++ b/deps/uv/src/unix/fs.c
+@@ -359,7 +359,31 @@ clobber:
+ }
+ 
+ 
++#ifdef __ANDROID__
++extern int electromux_open_selected_document(const char*, int) __attribute__((weak));
++static int uv__is_selected_document(const char* path) {
++  static const char prefix[] = "/.electromux-documents/";
++  return electromux_open_selected_document != NULL &&
++         strncmp(path, prefix, sizeof(prefix) - 1) == 0;
++}
++#endif
++
+ static ssize_t uv__fs_open(uv_fs_t* req) {
++#ifdef __ANDROID__
++  if (uv__is_selected_document(req->path)) {
++    int flags = req->flags & ~O_CLOEXEC;
++    int truncate_write = flags == (O_WRONLY | O_CREAT | O_TRUNC);
++    if (flags != O_RDONLY && !truncate_write) {
++      errno = EACCES;
++      return -1;
++    }
++    if (req->cb == NULL) {
++      errno = ENOTSUP;
++      return -1;
++    }
++    return electromux_open_selected_document(req->path, truncate_write);
++  }
++#endif
+ #ifdef O_CLOEXEC
+   return open(req->path, req->flags | O_CLOEXEC, req->mode);
+ #else  /* O_CLOEXEC */
+@@ -2089,6 +2113,11 @@ int uv_fs_open(uv_loop_t* loop,
+   PATH;
+   req->flags = flags;
+   req->mode = mode;
++#ifdef __ANDROID__
++  if (uv__is_selected_document(req->path)) {
++    POST;
++  }
++#endif
+   if (cb != NULL)
+     if (uv__iou_fs_open(loop, req))
+       return 0;

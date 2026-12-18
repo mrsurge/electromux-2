@@ -1,0 +1,113 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Sergio Perez <mrsergioperez@gmail.com>
+Subject: feat: expose live Android selection handle drag state to embedders
+
+--- a/content/public/android/java/src/org/chromium/content_public/browser/SelectionPopupController.java
++++ b/content/public/android/java/src/org/chromium/content_public/browser/SelectionPopupController.java
+@@ -111,6 +111,11 @@
+     /** A copy of the current selection bounds in containing-view physical pixels. */
+     Rect getSelectionRectRelativeToContainingView();
+ 
++    /** Tracks handle capture, including intervals with no coordinate changes. */
++    default NonNullObservableSupplier<Boolean> handleDragInProgressSupplier() {
++        return ObservableSuppliers.alwaysFalse();
++    }
++
+     /** Hide action mode and put into destroyed state. */
+     void destroySelectActionMode();
+ 
+--- a/content/public/android/java/src/org/chromium/content/browser/selection/SelectionPopupControllerImpl.java
++++ b/content/public/android/java/src/org/chromium/content/browser/selection/SelectionPopupControllerImpl.java
+@@ -205,7 +205,13 @@
+     private String mLastSelectedText;
+     private int mLastSelectionOffset;
+     private long mShowMenuStartTimeMs;
+-    private boolean mIsInHandleDragging;
++    private final SettableNonNullObservableSupplier<Boolean> mIsInHandleDragging =
++            ObservableSuppliers.createNonNull(false);
++
++    @Override
++    public NonNullObservableSupplier<Boolean> handleDragInProgressSupplier() {
++        return mIsInHandleDragging;
++    }
+ 
+     // Tracks whether a touch selection is currently active.
+     private boolean mHasSelection;
+@@ -962,6 +968,7 @@
+ 
+     @Override
+     public void onDetachedFromWindow() {
++        mIsInHandleDragging.set(false);
+         // WebView uses PopupWindows for handle rendering, which may remain
+         // unintentionally visible even after the WebView has been detached.
+         // Override the handle visibility explicitly to address this, but
+@@ -1605,6 +1612,7 @@
+ 
+     @CalledByNative
+     private void renderWidgetHostViewChanged() {
++        mIsInHandleDragging.set(false);
+         if (getMagnifierAnimator(/* createIfNull= */ false) != null) {
+             getMagnifierAnimator(/* createIfNull= */ false).handleDragStopped();
+         }
+@@ -1645,7 +1653,7 @@
+             case SelectionEventType.SELECTION_HANDLES_MOVED:
+                 mSelectionRect.set(left, top, right, bottom);
+                 invalidateContentRect();
+-                if (mIsInHandleDragging) {
++                if (mIsInHandleDragging.get()) {
+                     performHapticFeedback();
+                     // Clear classification result when user drags selection handles.
+                     // The selection has changed, so the old classification is invalid.
+@@ -1654,6 +1662,7 @@
+                 break;
+ 
+             case SelectionEventType.SELECTION_HANDLES_CLEARED:
++                mIsInHandleDragging.set(false);
+                 mLastSelectedText = "";
+                 mLastSelectionOffset = 0;
+                 setHasSelection(false);
+@@ -1675,7 +1684,7 @@
+ 
+             case SelectionEventType.SELECTION_HANDLE_DRAG_STARTED:
+                 hideActionMode(true);
+-                mIsInHandleDragging = true;
++                mIsInHandleDragging.set(true);
+                 break;
+ 
+             case SelectionEventType.SELECTION_HANDLE_DRAG_STOPPED:
+@@ -1683,7 +1692,7 @@
+                 if (getMagnifierAnimator(/* createIfNull= */ false) != null) {
+                     getMagnifierAnimator(/* createIfNull= */ false).handleDragStopped();
+                 }
+-                mIsInHandleDragging = false;
++                mIsInHandleDragging.set(false);
+ 
+                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                     setSystemGestureExclusionRectsInternal();
+@@ -1704,7 +1713,7 @@
+                 } else {
+                     destroySelectActionMode();
+                 }
+-                if (mIsInHandleDragging) {
++                if (mIsInHandleDragging.get()) {
+                     performHapticFeedback();
+                 }
+                 break;
+@@ -1727,7 +1736,7 @@
+             case SelectionEventType.INSERTION_HANDLE_DRAG_STARTED:
+                 mWasPastePopupShowingOnInsertionDragStart = isPasteActionModeValid();
+                 hidePopupsAndPreserveSelection();
+-                mIsInHandleDragging = true;
++                mIsInHandleDragging.set(true);
+                 break;
+ 
+             case SelectionEventType.INSERTION_HANDLE_DRAG_STOPPED:
+@@ -1738,7 +1747,7 @@
+                 if (getMagnifierAnimator(/* createIfNull= */ false) != null) {
+                     getMagnifierAnimator(/* createIfNull= */ false).handleDragStopped();
+                 }
+-                mIsInHandleDragging = false;
++                mIsInHandleDragging.set(false);
+                 break;
+ 
+             default:

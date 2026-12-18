@@ -1,0 +1,15 @@
+Microsoft Codicons — eight picker assets only
+
+Upstream: https://github.com/microsoft/vscode-codicons
+Revision: 8d1826a9bce0a52283ecaeb63499c149e97a4f14
+License: icon assets CC-BY-4.0 (LICENSE); repository code MIT (LICENSE-CODE).
+
+Microsoft Corporation and Codicons contributors are the original authors.
+Electromux converts the SVG path data to tintable Android VectorDrawable XML;
+the conversion changes the asset format and display sizing, not the path geometry.
+Generated resources: shell/android/res/drawable/ic_picker_codicon_*.xml.
+Regenerate offline with script/electromux/generate_picker_codicons.py.
+Use --check to verify the conversion and all pinned upstream file hashes.
+
+Only these eight SVGs are vendored. No font, npm runtime, SVG runtime renderer,
+upstream repository checkout, or additional JavaScript engine is bundled.

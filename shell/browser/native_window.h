@@ -5,6 +5,11 @@
 #ifndef ELECTRON_SHELL_BROWSER_NATIVE_WINDOW_H_
 #define ELECTRON_SHELL_BROWSER_NATIVE_WINDOW_H_
 
+#include "build/build_config.h"
+#if BUILDFLAG(IS_ANDROID)
+#include "shell/browser/native_window_android.h"
+#else
+
 #include <list>
 #include <memory>
 #include <optional>
@@ -658,5 +663,7 @@ class NativeWindowRelay
 };
 
 }  // namespace electron
+
+#endif  // BUILDFLAG(IS_ANDROID)
 
 #endif  // ELECTRON_SHELL_BROWSER_NATIVE_WINDOW_H_

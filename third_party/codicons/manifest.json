@@ -1,0 +1,17 @@
+{
+  "repository": "https://github.com/microsoft/vscode-codicons",
+  "revision": "8d1826a9bce0a52283ecaeb63499c149e97a4f14",
+  "files": {
+    "icons/file.svg": "8d85e1e13c99e0b303442631ec01238b1aeb64a4e9e3a2949f12a60f0def71ae",
+    "icons/folder.svg": "f1eae6f443ee2f95b99ee74f0f2d07c03d7b4f1bade49b3f3783c97e9a5b9b5b",
+    "icons/file-code.svg": "62361f0fc23e21a6924a5a7f9a22bf3fa35359a1dfd6ccd06f5d657a3a34b3f7",
+    "icons/json.svg": "599119a929d894146c16ad07bda6ed053b53deef86825b368ba6f863ceee2f92",
+    "icons/file-media.svg": "8a2d1fc64078aa290cbffca9c0877fbbba15c11eea999bd46be99b8f44f76528",
+    "icons/file-zip.svg": "a1d4cb7e468c5877b9a0b1e53be18fd32f7a214460d279b6141d1c3250d2bf0e",
+    "icons/file-text.svg": "8aaa80bfff83b3de3484f86f41c33b94a078212d642ce8141770c6179a71c919",
+    "icons/file-pdf.svg": "9f78a4091fc7175cd6f7c9857f05aded52d471105d2e4aa8c5c30be443e8d7a0",
+    "LICENSE": "af5e030844efddbc7ab00dcfea8b019703753d4d9f5172d727c533a492aec665",
+    "LICENSE-CODE": "9906940f61b1f0b533fa7d99baf55178b2808fbe113ea51dfbfad8572ccd5f2b"
+  },
+  "license": "Icons CC-BY-4.0; repository code MIT; see vendored licenses"
+}

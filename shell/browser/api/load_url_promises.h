@@ -21,8 +21,9 @@ namespace electron {
 // made: resolved when the main frame finishes loading; rejected with
 // {errno, code, url} when the main frame fails to load, when another
 // (non-same-document) main-frame navigation starts first (ERR_ABORTED), or
-// when loading stops or the WebContents is destroyed with neither having
-// happened (ERR_FAILED). The rejection is marked handled, so an app that
+// when a started load stops or the WebContents is destroyed with neither having
+// happened (ERR_FAILED). A stop from the previous page does not reject a queued,
+// unstarted load. The rejection is marked handled, so an app that
 // ignores the promise gets no unhandled-rejection warning.
 //
 // WebContents notifies this right before emitting each event, so promise
@@ -50,8 +51,9 @@ class LoadURLPromises {
                           bool is_same_document,
                           bool is_main_frame);
   void DidNavigateInPage();
-  // Also 'destroyed'.
-  void DidStopLoading();
+  // A stop for the previous page must not reject a load queued before its
+  // navigation starts. Destruction/renderer teardown also abort unstarted loads.
+  void DidStopLoading(bool abort_unstarted = false);
 
  private:
   struct LoadError {

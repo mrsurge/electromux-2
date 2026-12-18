@@ -1,0 +1,83 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Sergio Perez <mrsergioperez@gmail.com>
+Date: Sat, 14 Nov 2026 23:00:00 -0600
+Subject: [PATCH] feat: allow embedder-owned WebView renderer launch policy
+
+Keep the upstream WebView browser client by default, with an optional factory
+for the embedder. Permit an explicitly marked no-sandbox renderer to use the
+existing non-isolated Android child-service launcher. Default renderer launch
+continues to use isolated services.
+
+---
+diff --git a/android_webview/lib/aw_main_delegate.cc b/android_webview/lib/aw_main_delegate.cc
+index e099c0e2ee..34bd98afc4 100644
+--- a/android_webview/lib/aw_main_delegate.cc
++++ b/android_webview/lib/aw_main_delegate.cc
+@@ -365,11 +365,15 @@ content::ContentClient* AwMainDelegate::CreateContentClient() {
+   return &content_client_;
+ }
+ 
++std::unique_ptr<AwContentBrowserClient> AwMainDelegate::CreateBrowserClientForEmbedder(
++    AwFeatureListCreator* creator) {
++  return std::make_unique<AwContentBrowserClient>(creator);
++}
++
+ content::ContentBrowserClient* AwMainDelegate::CreateContentBrowserClient() {
+   DCHECK(!aw_feature_list_creator_);
+   aw_feature_list_creator_ = std::make_unique<AwFeatureListCreator>();
+-  content_browser_client_ =
+-      std::make_unique<AwContentBrowserClient>(aw_feature_list_creator_.get());
++  content_browser_client_ = CreateBrowserClientForEmbedder(aw_feature_list_creator_.get());
+   return content_browser_client_.get();
+ }
+ 
+diff --git a/android_webview/lib/aw_main_delegate.h b/android_webview/lib/aw_main_delegate.h
+index b1607d4b51..fda69ab4f1 100644
+--- a/android_webview/lib/aw_main_delegate.h
++++ b/android_webview/lib/aw_main_delegate.h
+@@ -39,6 +39,11 @@ class AwMainDelegate : public content::ContentMainDelegate {
+ 
+   ~AwMainDelegate() override;
+ 
++ protected:
++  // Optional direct embedder specialization; AW retains feature-list ownership.
++  virtual std::unique_ptr<AwContentBrowserClient> CreateBrowserClientForEmbedder(
++      AwFeatureListCreator* creator);
++
+  private:
+   // content::ContentMainDelegate implementation:
+   std::optional<int> BasicStartupComplete() override;
+diff --git a/content/browser/child_process_launcher_helper_android.cc b/content/browser/child_process_launcher_helper_android.cc
+index ff8da6489c..fc58d4efaa 100644
+--- a/content/browser/child_process_launcher_helper_android.cc
++++ b/content/browser/child_process_launcher_helper_android.cc
+@@ -116,7 +116,9 @@ bool ChildProcessLauncherHelper::BeforeLaunchOnLauncherThread(
+   // TODO(crbug.com/557893668): CHECK-exclusion: Convert to a CHECK once we are
+   // confident it won't be triggered.
+   DCHECK(process_type == switches::kGpuProcess ||
+-         !command_line()->HasSwitch(sandbox::policy::switches::kNoSandbox));
++         !command_line()->HasSwitch(sandbox::policy::switches::kNoSandbox) ||
++         (process_type == switches::kRendererProcess &&
++          command_line()->HasSwitch("electromux-unsandboxed-renderer")));
+ 
+   // The child processes can't correctly retrieve host package information so we
+   // rather feed this information through the command line.
+diff --git a/content/public/android/java/src/org/chromium/content/browser/ChildProcessLauncherHelperImpl.java b/content/public/android/java/src/org/chromium/content/browser/ChildProcessLauncherHelperImpl.java
+index 95274bf853..f82f251460 100644
+--- a/content/public/android/java/src/org/chromium/content/browser/ChildProcessLauncherHelperImpl.java
++++ b/content/public/android/java/src/org/chromium/content/browser/ChildProcessLauncherHelperImpl.java
+@@ -414,7 +414,13 @@ public final class ChildProcessLauncherHelperImpl {
+         }
+         boolean sandboxed = true;
+         boolean reducePriorityOnBackground = false;
+-        if (!ContentSwitches.SWITCH_RENDERER_PROCESS.equals(processType)) {
++        // Opt-in direct embedder support. Ordinary Chrome/WebView renderers
++        // retain isolated services; both switches are required for this path.
++        if (ContentSwitches.SWITCH_RENDERER_PROCESS.equals(processType)
++                && "1".equals(ContentSwitchUtils.getSwitchValue(commandLine, "electromux-unsandboxed-renderer"))
++                && Arrays.asList(commandLine).contains("--no-sandbox")) {
++            sandboxed = false;
++        } else if (!ContentSwitches.SWITCH_RENDERER_PROCESS.equals(processType)) {
+             if (ContentSwitches.SWITCH_GPU_PROCESS.equals(processType)) {
+                 sandboxed = false;
+                 reducePriorityOnBackground =

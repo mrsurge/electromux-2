@@ -1,0 +1,282 @@
+From 12ccc17547d4bb7e0924d188bc79c99c623f92ac Mon Sep 17 00:00:00 2001
+From: Sergio Perez <mrsergioperez@gmail.com>
+Date: Mon, 16 Nov 2026 20:49:24 -0600
+Subject: [PATCH] feat: support optional Android dropdown panel geometry
+
+---
+ .../content/browser/input/SelectPopup.java    |  5 ++-
+ .../browser/input/SelectPopupDialog.java      | 10 +++++
+ .../browser/input/SelectPopupDropdown.java    |  5 ++-
+ .../org/chromium/ui/DropdownPopupWindow.java  |  8 ++++
+ .../chromium/ui/DropdownPopupWindowImpl.java  | 44 +++++++++++++++++--
+ .../ui/DropdownPopupWindowInterface.java      |  6 +++
+ .../ui/widget/AnchoredPopupWindow.java        | 24 ++++++++--
+ 7 files changed, 93 insertions(+), 9 deletions(-)
+
+diff --git a/content/public/android/java/src/org/chromium/content/browser/input/SelectPopup.java b/content/public/android/java/src/org/chromium/content/browser/input/SelectPopup.java
+index 4b5600835d..35e294833a 100644
+--- a/content/public/android/java/src/org/chromium/content/browser/input/SelectPopup.java
++++ b/content/public/android/java/src/org/chromium/content/browser/input/SelectPopup.java
+@@ -54,8 +54,11 @@ public class SelectPopup
+ 
+     /** Optional embedder appearance adapter; selection and lifetime remain owned here. */
+     public interface Style {
++        /** Configure window-level drawing state before the first ViewRoot/surface attach. */
++        default void prepareDialog(android.app.AlertDialog dialog, android.widget.ListView list, View anchor) {}
+         void dialog(android.app.AlertDialog dialog, android.widget.ListView list);
+         void panel(android.widget.ListView list);
++        default void dropdown(org.chromium.ui.DropdownPopupWindow popup, View anchor) {}
+         void row(android.widget.TextView label, boolean group, boolean selected);
+     }
+     public interface StyleProvider {
+@@ -199,7 +202,7 @@ public class SelectPopup
+         } else {
+             mPopupView =
+                     new SelectPopupDialog(
+-                            context, this::selectMenuItems, popupItems, multiple, selectedIndices, style);
++                            context, this::selectMenuItems, popupItems, multiple, selectedIndices, style, anchorView);
+         }
+         mNativeSelectPopupSourceFrame = nativeSelectPopupSourceFrame;
+         mPopupView.show();
+diff --git a/content/public/android/java/src/org/chromium/content/browser/input/SelectPopupDialog.java b/content/public/android/java/src/org/chromium/content/browser/input/SelectPopupDialog.java
+index ca57cce8d5..a040d64dfa 100644
+--- a/content/public/android/java/src/org/chromium/content/browser/input/SelectPopupDialog.java
++++ b/content/public/android/java/src/org/chromium/content/browser/input/SelectPopupDialog.java
+@@ -33,6 +33,7 @@ public class SelectPopupDialog implements SelectPopup.Ui {
+     private boolean mSelectionNotified;
+     private final SelectPopup.@Nullable Style mStyle;
+     private final ListView mListView;
++    private final @Nullable View mAnchorView;
+ 
+     public SelectPopupDialog(
+             Context windowContext,
+@@ -47,6 +48,14 @@ public class SelectPopupDialog implements SelectPopup.Ui {
+             Callback<int @Nullable []> selectionChangedCallback,
+             List<SelectPopupItem> items, boolean multiple, int[] selected,
+             SelectPopup.@Nullable Style style) {
++        this(windowContext, selectionChangedCallback, items, multiple, selected, style, null);
++    }
++
++    public SelectPopupDialog(Context windowContext,
++            Callback<int @Nullable []> selectionChangedCallback,
++            List<SelectPopupItem> items, boolean multiple, int[] selected,
++            SelectPopup.@Nullable Style style, @Nullable View anchor) {
++        mAnchorView = anchor;
+         mStyle = style;
+         mSelectionChangedCallback = selectionChangedCallback;
+ 
+@@ -163,6 +172,7 @@ public class SelectPopupDialog implements SelectPopup.Ui {
+     @Override
+     public void show() {
+         try {
++            if (mStyle != null) mStyle.prepareDialog(mListBoxPopup, mListView, mAnchorView == null ? mListView : mAnchorView);
+             mListBoxPopup.show();
+             if (mStyle != null) mStyle.dialog(mListBoxPopup, mListView);
+             DialogTypeRecorder.recordDialogType(DialogTypeRecorder.DialogType.SELECT_ELEMENT);
+diff --git a/content/public/android/java/src/org/chromium/content/browser/input/SelectPopupDropdown.java b/content/public/android/java/src/org/chromium/content/browser/input/SelectPopupDropdown.java
+index 44abd14216..d19bdff3a8 100644
+--- a/content/public/android/java/src/org/chromium/content/browser/input/SelectPopupDropdown.java
++++ b/content/public/android/java/src/org/chromium/content/browser/input/SelectPopupDropdown.java
+@@ -88,7 +88,10 @@ public class SelectPopupDropdown implements SelectPopup.Ui {
+                 return row;
+             }
+         });
+-        if (style != null) style.panel(mDropdownPopupWindow.getListView());
++        if (style != null) {
++            style.panel(mDropdownPopupWindow.getListView());
++            style.dropdown(mDropdownPopupWindow, anchorView);
++        }
+         mDropdownPopupWindow.setRtl(rightAligned);
+         mDropdownPopupWindow.setOnDismissListener(
+                 new PopupWindow.OnDismissListener() {
+diff --git a/ui/android/java/src/org/chromium/ui/DropdownPopupWindow.java b/ui/android/java/src/org/chromium/ui/DropdownPopupWindow.java
+index 1d5e53b970..30f6791f0d 100644
+--- a/ui/android/java/src/org/chromium/ui/DropdownPopupWindow.java
++++ b/ui/android/java/src/org/chromium/ui/DropdownPopupWindow.java
+@@ -11,7 +11,9 @@ import android.widget.ListAdapter;
+ import android.widget.ListView;
+ import android.widget.PopupWindow;
+ 
++import android.graphics.drawable.Drawable;
+ import org.chromium.build.annotations.NullMarked;
++import org.chromium.build.annotations.Nullable;
+ 
+ // TODO(crbug.com/40250394): This class is a noop now, so we should remove it.
+ /** The dropdown popup window that decides what widget should be used for the popup. */
+@@ -41,6 +43,12 @@ public class DropdownPopupWindow {
+         mPopup.setAdapter(adapter);
+     }
+ 
++    /** Optional embedder panel background and per-edge viewport/anchor clearance. */
++    public void setPanelAppearance(@Nullable Drawable background,
++            android.graphics.Rect margins) {
++        mPopup.setPanelAppearance(background, margins);
++    }
++
+     public void setInitialSelection(int initialSelection) {
+         mPopup.setInitialSelection(initialSelection);
+     }
+diff --git a/ui/android/java/src/org/chromium/ui/DropdownPopupWindowImpl.java b/ui/android/java/src/org/chromium/ui/DropdownPopupWindowImpl.java
+index be51519f88..89c07e2ca5 100644
+--- a/ui/android/java/src/org/chromium/ui/DropdownPopupWindowImpl.java
++++ b/ui/android/java/src/org/chromium/ui/DropdownPopupWindowImpl.java
+@@ -44,8 +44,11 @@ class DropdownPopupWindowImpl
+     @Nullable ListAdapter mAdapter;
+ 
+     private final ListView mListView;
+-    private final Drawable mBackground;
+-    private final int mHorizontalPadding;
++    private Drawable mBackground;
++    private final ViewRectProvider mAnchorRectProvider;
++    private boolean mPanelAppearance;
++    private boolean mCustomBackground;
++    private int mHorizontalPadding;
+ 
+     /**
+      * Creates an DropdownPopupWindowImpl with specified parameters.
+@@ -93,6 +96,7 @@ class DropdownPopupWindowImpl
+         mListView = new ListView(mContext);
+ 
+         ViewRectProvider rectProvider = new ViewRectProvider(mAnchorView);
++        mAnchorRectProvider = rectProvider;
+         rectProvider.setIncludePadding(true);
+         TypedValue typedValue = new TypedValue();
+         mContext.getTheme().resolveAttribute(R.attr.popupBgShadow, typedValue, true);
+@@ -134,7 +138,37 @@ class DropdownPopupWindowImpl
+     @Override
+     public void onPreLayoutChange(
+             boolean positionBelow, int x, int y, int width, int height, Rect anchorRect) {
+-        mBackground.setBounds(anchorRect);
++        if (!mCustomBackground) mBackground.setBounds(anchorRect);
++    }
++
++    @Override
++    public void setPanelAppearance(@Nullable Drawable background, Rect margins) {
++        mPanelAppearance = true;
++        if (background != null) {
++            mCustomBackground = true;
++            mBackground = background;
++            mAnchoredPopupWindow.setBackgroundDrawable(background);
++            mAnchoredPopupWindow.setElevation(0);
++        }
++        Rect padding = new Rect();
++        mBackground.getPadding(padding);
++        mHorizontalPadding = padding.left + padding.right;
++        mAnchoredPopupWindow.setViewportInsets(margins);
++        // The visible border, rather than its shadow envelope, meets the anchor.
++        // Opposite vertical margins apply when the native overflow heuristic flips.
++        int shift = Math.round((padding.right - padding.left) / 2f);
++        mAnchorRectProvider.setInsetPx(shift, padding.bottom - margins.bottom,
++                -shift, padding.top - margins.top);
++        mAnchoredPopupWindow.setTouchInterceptor((view, event) -> {
++            if (event.getAction() == android.view.MotionEvent.ACTION_DOWN
++                    && (event.getX() < padding.left || event.getY() < padding.top
++                    || event.getX() >= view.getWidth() - padding.right
++                    || event.getY() >= view.getHeight() - padding.bottom)) {
++                dismiss();
++                return true;
++            }
++            return false;
++        });
+     }
+ 
+     /**
+@@ -157,6 +191,7 @@ class DropdownPopupWindowImpl
+ 
+         int windowWidthPx = mContext.getResources().getDisplayMetrics().widthPixels;
+         int contentWidth = measureContentWidth();
++        if (mPanelAppearance) contentWidth += mListView.getPaddingLeft() + mListView.getPaddingRight();
+         if (windowWidthPx < contentWidth + mHorizontalPadding) {
+             mAnchoredPopupWindow.setMaxWidth(windowWidthPx - mHorizontalPadding);
+         } else if (mAnchorView.getWidth() < contentWidth) {
+@@ -233,7 +268,8 @@ class DropdownPopupWindowImpl
+      */
+     @Override
+     public void postShow() {
+-        mAnchoredPopupWindow.show();
++        if (mPanelAppearance) show();
++        else mAnchoredPopupWindow.show();
+     }
+ 
+     /** Disposes of the popup window. */
+diff --git a/ui/android/java/src/org/chromium/ui/DropdownPopupWindowInterface.java b/ui/android/java/src/org/chromium/ui/DropdownPopupWindowInterface.java
+index 5bd80a65af..6c9c9e6605 100644
+--- a/ui/android/java/src/org/chromium/ui/DropdownPopupWindowInterface.java
++++ b/ui/android/java/src/org/chromium/ui/DropdownPopupWindowInterface.java
+@@ -9,7 +9,9 @@ import android.widget.ListAdapter;
+ import android.widget.ListView;
+ import android.widget.PopupWindow;
+ 
++import android.graphics.drawable.Drawable;
+ import org.chromium.build.annotations.NullMarked;
++import org.chromium.build.annotations.Nullable;
+ 
+ /** The interface for dropdown popup window. */
+ @NullMarked
+@@ -22,6 +24,10 @@ public interface DropdownPopupWindowInterface {
+      */
+     void setAdapter(ListAdapter adapter);
+ 
++    /** Optional embedder panel appearance; default implementations retain native behavior. */
++    default void setPanelAppearance(@Nullable Drawable background,
++            android.graphics.Rect margins) {}
++
+     /**
+      * Sets the initial selection.
+      *
+diff --git a/ui/android/java/src/org/chromium/ui/widget/AnchoredPopupWindow.java b/ui/android/java/src/org/chromium/ui/widget/AnchoredPopupWindow.java
+index 8c703702ef..89deadbc7e 100644
+--- a/ui/android/java/src/org/chromium/ui/widget/AnchoredPopupWindow.java
++++ b/ui/android/java/src/org/chromium/ui/widget/AnchoredPopupWindow.java
+@@ -208,6 +208,7 @@ public class AnchoredPopupWindow implements OnTouchListener, RectProvider.Observ
+ 
+     /** The margin to add to the popup so it doesn't bump against the edges of the screen. */
+     private int mMarginPx;
++    private final Rect mViewportInsets = new Rect();
+ 
+     /**
+      * The maximum width of the popup. This width is used as long as the popup still fits on screen.
+@@ -1004,6 +1005,11 @@ public class AnchoredPopupWindow implements OnTouchListener, RectProvider.Observ
+         mMarginPx = margin;
+     }
+ 
++    /** Optional per-edge embedder clearance, separate from background/shadow padding. */
++    public void setViewportInsets(Rect insets) {
++        mViewportInsets.set(insets);
++    }
++
+     /**
+      * Sets the max width for the popup. This should be called before the popup is shown.
+      *
+@@ -1211,13 +1217,25 @@ public class AnchoredPopupWindow implements OnTouchListener, RectProvider.Observ
+         boolean currentPositionToLeft = mPopupSpec.positionParams.isPositionToLeft;
+         boolean preferCurrentOrientation = mPopupWindow.isShowing() && !mUpdateOrientationOnChange;
+ 
++        Rect viewport = new Rect(mViewportRectProvider.getRect());
++        if ((mViewportInsets.left | mViewportInsets.top | mViewportInsets.right | mViewportInsets.bottom) != 0) {
++            int minimum = getMinInteractSizePx();
++            float xScale = Math.min(1f, Math.max(0, viewport.width() - minimum)
++                    / (float) Math.max(1, mViewportInsets.left + mViewportInsets.right));
++            float yScale = Math.min(1f, Math.max(0, viewport.height() - minimum)
++                    / (float) Math.max(1, mViewportInsets.top + mViewportInsets.bottom));
++            viewport.set(viewport.left + Math.round(mViewportInsets.left * xScale),
++                    viewport.top + Math.round(mViewportInsets.top * yScale),
++                    viewport.right - Math.round(mViewportInsets.right * xScale),
++                    viewport.bottom - Math.round(mViewportInsets.bottom * yScale));
++        }
+         mPopupSpec =
+                 mSpecCalculator.getPopupWindowSpec(
+-                        mViewportRectProvider.getRect(),
++                        viewport,
+                         anchorRect,
+                         getOrCreateContentView(),
+-                        mViewportRectProvider.getRect().width(),
+-                        mViewportRectProvider.getRect().height(),
++                        viewport.width(),
++                        viewport.height(),
+                         paddingX,
+                         paddingY,
+                         mMarginPx,
+-- 
+2.47.3
+

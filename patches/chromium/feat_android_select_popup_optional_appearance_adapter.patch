@@ -1,0 +1,175 @@
+From 95d6653a42cb7f699eb7b45faac80902fa1e4c87 Mon Sep 17 00:00:00 2001
+From: Sergio Perez <mrsergioperez@gmail.com>
+Date: Mon, 16 Nov 2026 19:00:41 -0600
+Subject: [PATCH] feat: add optional Android select popup appearance adapter
+
+---
+ .../content/browser/input/SelectPopup.java    | 19 ++++++++++--
+ .../browser/input/SelectPopupDialog.java      | 30 +++++++++++++++++-
+ .../browser/input/SelectPopupDropdown.java    | 31 ++++++++++++++++++-
+ 3 files changed, 76 insertions(+), 4 deletions(-)
+
+diff --git a/content/public/android/java/src/org/chromium/content/browser/input/SelectPopup.java b/content/public/android/java/src/org/chromium/content/browser/input/SelectPopup.java
+index a23f448892..4b5600835d 100644
+--- a/content/public/android/java/src/org/chromium/content/browser/input/SelectPopup.java
++++ b/content/public/android/java/src/org/chromium/content/browser/input/SelectPopup.java
+@@ -52,6 +52,20 @@ public class SelectPopup
+         void hide(boolean sendsCancelMessage);
+     }
+ 
++    /** Optional embedder appearance adapter; selection and lifetime remain owned here. */
++    public interface Style {
++        void dialog(android.app.AlertDialog dialog, android.widget.ListView list);
++        void panel(android.widget.ListView list);
++        void row(android.widget.TextView label, boolean group, boolean selected);
++    }
++    public interface StyleProvider {
++        @Nullable Style create(boolean multiple);
++    }
++    private @Nullable StyleProvider mStyleProvider;
++    public void setStyleProvider(@Nullable StyleProvider provider) {
++        mStyleProvider = provider;
++    }
++
+     private final WebContentsImpl mWebContents;
+     private @Nullable View mContainerView;
+     private @Nullable Ui mPopupView;
+@@ -167,6 +181,7 @@ public class SelectPopup
+         for (int i = 0; i < items.length; i++) {
+             popupItems.add(new SelectPopupItem(items[i], enabled[i]));
+         }
++        Style style = mStyleProvider == null ? null : mStyleProvider.create(multiple);
+         if (DeviceFormFactor.isNonMultiDisplayContextOnTablet(context)
+                 && !multiple
+                 && !AccessibilityState.isTouchExplorationEnabled()) {
+@@ -180,11 +195,11 @@ public class SelectPopup
+                             rightAligned,
+                             itemHeight,
+                             fontSize,
+-                            mWebContents);
++                            mWebContents, style);
+         } else {
+             mPopupView =
+                     new SelectPopupDialog(
+-                            context, this::selectMenuItems, popupItems, multiple, selectedIndices);
++                            context, this::selectMenuItems, popupItems, multiple, selectedIndices, style);
+         }
+         mNativeSelectPopupSourceFrame = nativeSelectPopupSourceFrame;
+         mPopupView.show();
+diff --git a/content/public/android/java/src/org/chromium/content/browser/input/SelectPopupDialog.java b/content/public/android/java/src/org/chromium/content/browser/input/SelectPopupDialog.java
+index d775bccade..ca57cce8d5 100644
+--- a/content/public/android/java/src/org/chromium/content/browser/input/SelectPopupDialog.java
++++ b/content/public/android/java/src/org/chromium/content/browser/input/SelectPopupDialog.java
+@@ -31,6 +31,8 @@ public class SelectPopupDialog implements SelectPopup.Ui {
+     private final Callback<int @Nullable []> mSelectionChangedCallback;
+ 
+     private boolean mSelectionNotified;
++    private final SelectPopup.@Nullable Style mStyle;
++    private final ListView mListView;
+ 
+     public SelectPopupDialog(
+             Context windowContext,
+@@ -38,9 +40,18 @@ public class SelectPopupDialog implements SelectPopup.Ui {
+             List<SelectPopupItem> items,
+             boolean multiple,
+             int[] selected) {
++        this(windowContext, selectionChangedCallback, items, multiple, selected, null);
++    }
++
++    public SelectPopupDialog(Context windowContext,
++            Callback<int @Nullable []> selectionChangedCallback,
++            List<SelectPopupItem> items, boolean multiple, int[] selected,
++            SelectPopup.@Nullable Style style) {
++        mStyle = style;
+         mSelectionChangedCallback = selectionChangedCallback;
+ 
+         final ListView listView = new ListView(windowContext);
++        mListView = listView;
+         // setCacheColorHint(0) is required to prevent a black background in WebView on Lollipop:
+         // crbug.com/653026
+         listView.setCacheColorHint(0);
+@@ -62,7 +73,23 @@ public class SelectPopupDialog implements SelectPopup.Ui {
+         }
+         final SelectPopupAdapter adapter =
+                 new SelectPopupAdapter(
+-                        mListBoxPopup.getContext(), getSelectDialogLayout(multiple), items);
++                        mListBoxPopup.getContext(), getSelectDialogLayout(multiple), items) {
++                    @Override public int getViewTypeCount() { return style == null ? 1 : 3; }
++                    @Override public int getItemViewType(int position) {
++                        if (style == null) return 0;
++                        return items.get(position).getType() == PopupItemType.GROUP ? 1
++                                : items.get(position).getType() == PopupItemType.DISABLED ? 2 : 0;
++                    }
++                    @Override public View getView(int position,
++                            @Nullable View convertView, android.view.ViewGroup parent) {
++                        View row = super.getView(position, convertView, parent);
++                        if (style != null && row instanceof android.widget.TextView) {
++                            style.row((android.widget.TextView) row,
++                                    items.get(position).getType() == PopupItemType.GROUP, false);
++                        }
++                        return row;
++                    }
++                };
+         listView.setAdapter(adapter);
+         listView.setFocusableInTouchMode(true);
+ 
+@@ -137,6 +164,7 @@ public class SelectPopupDialog implements SelectPopup.Ui {
+     public void show() {
+         try {
+             mListBoxPopup.show();
++            if (mStyle != null) mStyle.dialog(mListBoxPopup, mListView);
+             DialogTypeRecorder.recordDialogType(DialogTypeRecorder.DialogType.SELECT_ELEMENT);
+         } catch (WindowManager.BadTokenException e) {
+             notifySelection(null);
+diff --git a/content/public/android/java/src/org/chromium/content/browser/input/SelectPopupDropdown.java b/content/public/android/java/src/org/chromium/content/browser/input/SelectPopupDropdown.java
+index c6f4f154d5..44abd14216 100644
+--- a/content/public/android/java/src/org/chromium/content/browser/input/SelectPopupDropdown.java
++++ b/content/public/android/java/src/org/chromium/content/browser/input/SelectPopupDropdown.java
+@@ -40,6 +40,15 @@ public class SelectPopupDropdown implements SelectPopup.Ui {
+             int itemHeight,
+             double fontSize,
+             WebContents webContents) {
++        this(context, selectionChangedCallback, anchorView, items, selected,
++                rightAligned, itemHeight, fontSize, webContents, null);
++    }
++
++    public SelectPopupDropdown(Context context,
++            Callback<int @Nullable []> selectionChangedCallback, View anchorView,
++            List<SelectPopupItem> items, int[] selected, boolean rightAligned,
++            int itemHeight, double fontSize, WebContents webContents,
++            SelectPopup.@Nullable Style style) {
+         mSelectionChangedCallback = selectionChangedCallback;
+         mDropdownPopupWindow = new DropdownPopupWindow(context, anchorView);
+         mDropdownPopupWindow.setFocusable(true);
+@@ -59,7 +68,27 @@ public class SelectPopupDropdown implements SelectPopup.Ui {
+             initialSelection = selected[0];
+         }
+         mDropdownPopupWindow.setInitialSelection(initialSelection);
+-        mDropdownPopupWindow.setAdapter(new DropdownAdapter(context, items, itemHeight, fontSize));
++        mDropdownPopupWindow.setAdapter(new DropdownAdapter(context, items, itemHeight, fontSize) {
++            @Override public View getView(int position, @Nullable View convertView,
++                    android.view.ViewGroup parent) {
++                View row = super.getView(position, convertView, parent);
++                if (style != null) {
++                    android.widget.TextView label = row.findViewById(org.chromium.ui.R.id.dropdown_label);
++                    row.setEnabled(items.get(position).getType() == PopupItemType.ENABLED);
++                    row.setActivated(selected.length > 0 && selected[0] == position);
++                    View wrapper = row.findViewById(org.chromium.ui.R.id.dropdown_label_wrapper);
++                    wrapper.setDuplicateParentStateEnabled(true);
++                    style.row(label, items.get(position).getType() == PopupItemType.GROUP,
++                            selected.length > 0 && selected[0] == position);
++                    // Keep Chromium's accessibility wrapper and minimum touch target;
++                    // allow larger styled text/padding to increase its measured height.
++                    wrapper.setMinimumHeight(wrapper.getLayoutParams().height);
++                    wrapper.getLayoutParams().height = android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
++                }
++                return row;
++            }
++        });
++        if (style != null) style.panel(mDropdownPopupWindow.getListView());
+         mDropdownPopupWindow.setRtl(rightAligned);
+         mDropdownPopupWindow.setOnDismissListener(
+                 new PopupWindow.OnDismissListener() {
+-- 
+2.47.3
+

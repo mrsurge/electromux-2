@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.electromux.termux"
+    android:sharedUserId="com.termux">
+  <uses-permission android:name="android.permission.INTERNET" />
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+  <uses-permission android:name="android.permission.WAKE_LOCK" />
+  <uses-permission android:name="android.permission.VIBRATE" />
+  <application android:name="org.electromux.host.TermuxHostApplication" android:label="Electromux Termux"
+      android:hardwareAccelerated="true" android:usesCleartextTraffic="true"
+      android:theme="@style/ElectromuxHostTheme">
+    <activity android:name="org.electromux.host.HostActivity" android:exported="true"
+        android:configChanges="orientation|keyboardHidden|keyboard|screenSize"
+        android:windowSoftInputMode="adjustResize">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity>
+    <meta-data android:name="org.chromium.content.browser.NUM_SANDBOXED_SERVICES" android:value="1" />
+    <meta-data android:name="org.chromium.content.browser.NUM_PRIVILEGED_SERVICES" android:value="4" />
+    <service android:name="org.chromium.content.app.SandboxedProcessService0"
+        android:process=":sandboxed_process0" android:isolatedProcess="true" android:exported="false" />
+    <service android:name="org.chromium.content.app.PrivilegedProcessService0"
+        android:process=":unsandboxed_process0" android:isolatedProcess="false" android:exported="false" />
+    <service android:name="org.chromium.content.app.PrivilegedProcessService1"
+        android:process=":unsandboxed_process1" android:isolatedProcess="false" android:exported="false" />
+    <service android:name="org.chromium.content.app.PrivilegedProcessService2"
+        android:process=":unsandboxed_process2" android:isolatedProcess="false" android:exported="false" />
+    <service android:name="org.chromium.content.app.PrivilegedProcessService3"
+        android:process=":unsandboxed_process3" android:isolatedProcess="false" android:exported="false" />
+    <service android:name="org.electromux.host.HostSessionService" android:exported="false"
+        android:foregroundServiceType="specialUse">
+      <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+          android:value="User-started interactive local Electron runtime session with a persistent Stop action" />
+    </service>
+    <receiver android:name="org.electromux.host.HostNotifications" android:exported="false" />
+  </application>
+</manifest>

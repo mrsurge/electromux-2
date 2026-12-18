@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="config_key_system_uuid_mapping" />
+    <item type="drawable" name="electromux_notification_small_icon">@drawable/ic_electromux_notification</item>
+</resources>

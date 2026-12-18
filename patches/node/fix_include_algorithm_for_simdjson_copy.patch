@@ -1,0 +1,21 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Sergio Perez <mrsergioperez@gmail.com>
+Date: Sun, 08 Nov 2026 13:51:15 -0600
+Subject: fix: include algorithm for simdjson copy
+
+Make std::copy visible before use in the vendored public header when building
+Node consumers with Chromium modular libc++.
+
+diff --git a/deps/simdjson/simdjson.h b/deps/simdjson/simdjson.h
+index 91b0fc22e5965ddb3378887867b5c5c951ae7226..2580c217d44376f680ea793806891e971d5acf71 100644
+--- a/deps/simdjson/simdjson.h
++++ b/deps/simdjson/simdjson.h
+@@ -4,6 +4,8 @@
+ #ifndef SIMDJSON_H
+ #define SIMDJSON_H
+ 
++#include <algorithm>
++
+ /**
+  * @mainpage
+  *

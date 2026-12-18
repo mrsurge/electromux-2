@@ -87,7 +87,11 @@ declare namespace Electron {
   }
 
   interface WebContents {
+    _createAndroidInspectorView(): WebContentsView;
     _awaitNextLoad(expectedUrl: string): Promise<void>;
+    _prepareAndroidDevTools(): boolean;
+    _connectAndroidDevTools(target: Electron.WebContents): void;
+    _setAndroidContextMenuObserved(observed: boolean): void;
     _setConsoleMessageObserved(observed: boolean): void;
     getOwnerBrowserWindow(): Electron.BrowserWindow | null;
     getLastWebPreferences(): Electron.WebPreferences | null;

@@ -1,0 +1,12 @@
+{
+  "name": "electromux-picker-interaction-fixture",
+  "version": "1.0.0",
+  "main": "main.cjs",
+  "electromux": {
+    "stylesheet": "native.css",
+    "pickerIcons": {
+      "names": {"alpha.txt": "file-pdf"},
+      "extensions": {"bin": "file-code"}
+    }
+  }
+}

@@ -5,6 +5,11 @@
 #ifndef ELECTRON_SHELL_BROWSER_API_ELECTRON_API_BASE_WINDOW_H_
 #define ELECTRON_SHELL_BROWSER_API_ELECTRON_API_BASE_WINDOW_H_
 
+#include "build/build_config.h"
+#if BUILDFLAG(IS_ANDROID)
+#include "shell/browser/api/electron_api_base_window_android.h"
+#else
+
 #include <array>
 #include <map>
 #include <memory>
@@ -339,5 +344,7 @@ class BaseWindow : public gin_helper::TrackableObject<BaseWindow>,
 
 }  // namespace api
 }  // namespace electron
+
+#endif  // BUILDFLAG(IS_ANDROID)
 
 #endif  // ELECTRON_SHELL_BROWSER_API_ELECTRON_API_BASE_WINDOW_H_

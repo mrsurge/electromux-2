@@ -1,0 +1,13 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src data:; font-src data:; frame-src http: https:">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#191c20;color:#eef0f4;font:14px system-ui}
+header{height:36px;display:flex;align-items:center;background:#262b33;border-bottom:1px solid #454b54;padding:0 4px;user-select:none}
+strong{height:100%;min-width:32px;flex:1;display:flex;align-items:center;padding-inline:8px}
+header.floating{app-region:drag}
+button{app-region:no-drag;background:transparent;color:inherit;border:0;border-radius:5px;width:36px;height:32px;display:grid;place-items:center}
+button[hidden]{display:none}header.mouse button:hover,button:focus-visible{background:#39414e}button:active,button[aria-pressed=true]{background:#405373}header.mouse #close:hover,#close:active{background:#9b3740}
+svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#collapse[aria-expanded=false] svg{transform:rotate(180deg)}main#eruda{display:block!important;height:calc(100dvh - 36px)!important;position:relative!important;overflow:hidden!important}#tools{height:calc(100dvh - 36px);position:relative;overflow:hidden}
+</style>
+<header><strong>Eruda</strong><button id="collapse" title="Collapse" aria-label="Collapse"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 15 7-7 7 7"/></svg></button><button id="minimize" title="Minimize" aria-label="Minimize"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18h16"/></svg></button><button id="detach" title="Detach or dock" aria-label="Detach or dock"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 4h7v7m0-7L10 14 M9 5H4v15h15v-5"/></svg></button><button id="pin" title="Always on top" aria-label="Always on top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 4 9 0-2 3v5l3 3H6l3-3V7z M12 15v6"/></svg></button><button id="close" title="Close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12 M18 6 6 18"/></svg></button></header><main id="tools"></main><script src="eruda.js"></script><script src="inspector-serializer.js"></script><script src="inspector-console.js"></script><script src="inspector-plugins.js"></script><script src="inspector-elements.js"></script><script src="inspector-resources.js"></script><script src="mobile-inspector.js"></script>

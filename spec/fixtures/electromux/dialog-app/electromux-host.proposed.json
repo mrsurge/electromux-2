@@ -1,0 +1,13 @@
+{
+  "status": "proposed host manifest; not consumed by upstream Electron or the current APK",
+  "windowRules": [
+    {
+      "entrypoint": "dialog.html",
+      "presentationHints": {
+        "role": "dialog",
+        "placement": "center-owner",
+        "animation": "pop-up-from-bottom"
+      }
+    }
+  ]
+}

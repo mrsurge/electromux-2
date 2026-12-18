@@ -1,0 +1,92 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Sergio Perez <mrsergioperez@gmail.com>
+Date: Sun, 08 Nov 2026 00:52:41 -0000
+Subject: fix: WebView reference shell initialization and system insets
+
+Initialize cached WebView flags once in Application rather than on every
+Activity creation. A second explicit URL launch otherwise asserts. Hide
+the redundant platform action bar and apply system-bar/cutout insets to
+the reference shell root so its URL field and navigation remain visible
+under Android edge-to-edge layout. AndroidX supplies API29 compatibility.
+
+diff --git a/android_webview/test/shell/src/org/chromium/android_webview/shell/AwShellActivity.java b/android_webview/test/shell/src/org/chromium/android_webview/shell/AwShellActivity.java
+index b1c81f659971e7ce77637a99ff3a76a667ebbed5..86e5a423a3511eca4a3b6a08de2104cc23198d66 100644
+--- a/android_webview/test/shell/src/org/chromium/android_webview/shell/AwShellActivity.java
++++ b/android_webview/test/shell/src/org/chromium/android_webview/shell/AwShellActivity.java
+@@ -27,6 +27,10 @@ import android.widget.LinearLayout;
+ import android.window.OnBackInvokedCallback;
+ import android.window.OnBackInvokedDispatcher;
+ 
++import androidx.core.graphics.Insets;
++import androidx.core.view.ViewCompat;
++import androidx.core.view.WindowInsetsCompat;
++
+ import org.chromium.android_webview.AwBrowserContext;
+ import org.chromium.android_webview.AwBrowserProcess;
+ import org.chromium.android_webview.AwContents;
+@@ -35,13 +39,11 @@ import org.chromium.android_webview.AwDevToolsServer;
+ import org.chromium.android_webview.AwGeolocationPermissions;
+ import org.chromium.android_webview.AwSettings;
+ import org.chromium.android_webview.JsResultReceiver;
+-import org.chromium.android_webview.common.WebViewCachedFlags;
+ import org.chromium.android_webview.test.AwTestContainerView;
+ import org.chromium.android_webview.test.NullContentsClient;
+ import org.chromium.base.CommandLine;
+ import org.chromium.base.Log;
+ import org.chromium.base.TraceEvent;
+-import org.chromium.base.test.util.InMemorySharedPreferences;
+ import org.chromium.content_public.browser.NavigationController;
+ import org.chromium.content_public.browser.WebContents;
+ import org.chromium.content_public.browser.WebContentsObserver;
+@@ -84,6 +86,19 @@ public class AwShellActivity extends Activity {
+         TraceEvent.maybeEnableEarlyTracing(/* readCommandLine= */ false);
+ 
+         setContentView(R.layout.testshell_activity);
++        if (getActionBar() != null) getActionBar().hide();
++        View root = findViewById(R.id.testshell_activity);
++        ViewCompat.setOnApplyWindowInsetsListener(
++                root,
++                (view, insets) -> {
++                    Insets safeArea =
++                            insets.getInsets(
++                                    WindowInsetsCompat.Type.systemBars()
++                                            | WindowInsetsCompat.Type.displayCutout());
++                    view.setPadding(safeArea.left, safeArea.top, safeArea.right, safeArea.bottom);
++                    return insets;
++                });
++        root.requestApplyInsets();
+ 
+         mAwTestContainerView = createAwTestContainerView();
+ 
+@@ -140,7 +155,6 @@ public class AwShellActivity extends Activity {
+         };
+         boolean useVulkan = Arrays.asList(supportedModels).contains(Build.MODEL);
+         AwTestContainerView.installDrawFnFunctionTable(useVulkan);
+-        WebViewCachedFlags.init(new InMemorySharedPreferences());
+         AwBrowserProcess.startForTesting();
+         AwTestContainerView testContainerView = new AwTestContainerView(this, true);
+         AwContentsClient awContentsClient =
+diff --git a/android_webview/test/shell/src/org/chromium/android_webview/shell/AwShellApplication.java b/android_webview/test/shell/src/org/chromium/android_webview/shell/AwShellApplication.java
+index 05681f82bb463137b637c43bc8a71903b28b285a..fbac9bd8ea79c7c94f72667a8c638e4b132df348 100644
+--- a/android_webview/test/shell/src/org/chromium/android_webview/shell/AwShellApplication.java
++++ b/android_webview/test/shell/src/org/chromium/android_webview/shell/AwShellApplication.java
+@@ -8,9 +8,11 @@ import android.app.Application;
+ import android.content.Context;
+ 
+ import org.chromium.android_webview.AwLocaleConfig;
++import org.chromium.android_webview.common.WebViewCachedFlags;
+ import org.chromium.base.CommandLine;
+ import org.chromium.base.ContextUtils;
+ import org.chromium.base.PathUtils;
++import org.chromium.base.test.util.InMemorySharedPreferences;
+ import org.chromium.ui.base.ResourceBundle;
+ 
+ /** The android_webview shell Application subclass. */
+@@ -21,6 +23,7 @@ public class AwShellApplication extends Application {
+     protected void attachBaseContext(Context context) {
+         super.attachBaseContext(context);
+         ContextUtils.initApplicationContext(this);
++        WebViewCachedFlags.init(new InMemorySharedPreferences());
+         PathUtils.setPrivateDataDirectorySuffix("webview", "WebView");
+         CommandLine.initFromFile("/data/local/tmp/android-webview-command-line");
+         ResourceBundle.setAvailablePakLocales(AwLocaleConfig.getWebViewSupportedPakLocales());

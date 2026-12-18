@@ -1,0 +1,68 @@
+From 7c698c6f3d62868b565a21666140268663a806bc Mon Sep 17 00:00:00 2001
+From: Sergio Perez <mrsergioperez@gmail.com>
+Date: Mon, 9 Nov 2026 18:29:40 -0600
+Subject: [PATCH] build: allow WebView embedder web preference overrides
+
+Keep the original AW client and its defaults. Allow an optional process-lifetime hook to apply embedder policy after each content preference recomputation; ordinary WebView remains unchanged without the hook.
+---
+ android_webview/browser/aw_content_browser_client.cc | 12 ++++++++++++
+ android_webview/browser/aw_content_browser_client.h  |  6 ++++++
+ 2 files changed, 18 insertions(+)
+
+diff --git a/android_webview/browser/aw_content_browser_client.cc b/android_webview/browser/aw_content_browser_client.cc
+index 084b628b43..4ae8efba82 100644
+--- a/android_webview/browser/aw_content_browser_client.cc
++++ b/android_webview/browser/aw_content_browser_client.cc
+@@ -175,6 +175,8 @@ AwContentBrowserClient::StartupInfo::StartupInfo() = default;
+ AwContentBrowserClient::StartupInfo::~StartupInfo() = default;
+ 
+ namespace {
++
++AwContentBrowserClient::WebPreferencesOverride g_embedder_web_preferences = nullptr;
+ #if DCHECK_IS_ON()
+ // A boolean value to determine if the NetworkContext has been created yet. This
+ // exists only to check correctness: g_check_cleartext_permitted may only be set
+@@ -709,6 +711,14 @@ void AwContentBrowserClient::GetAdditionalMappedFilesForChildProcess(
+   }
+ }
+ 
++// static
++void AwContentBrowserClient::SetWebPreferencesOverrideForEmbedder(
++    WebPreferencesOverride hook) {
++  CHECK(hook);
++  CHECK(!g_embedder_web_preferences);
++  g_embedder_web_preferences = hook;
++}
++
+ void AwContentBrowserClient::OverrideWebPreferences(
+     content::WebContents* web_contents,
+     content::SiteInstance& main_frame_site,
+@@ -725,6 +735,8 @@ void AwContentBrowserClient::OverrideWebPreferences(
+       static_cast<AwWebContentsDelegate*>(web_contents->GetDelegate());
+   web_prefs->modal_context_menu =
+       (delegate) ? delegate->isModalContextMenu() : false;
++  if (g_embedder_web_preferences)
++    g_embedder_web_preferences(web_contents, web_prefs);
+ }
+ 
+ void AwContentBrowserClient::CreateThrottlesForNavigation(
+diff --git a/android_webview/browser/aw_content_browser_client.h b/android_webview/browser/aw_content_browser_client.h
+index 3e0ceb5141..1270d92420 100644
+--- a/android_webview/browser/aw_content_browser_client.h
++++ b/android_webview/browser/aw_content_browser_client.h
+@@ -52,6 +52,12 @@ class AwContentBrowserClient : public content::ContentBrowserClient {
+       content::RenderFrameHost&, blink::AssociatedInterfaceRegistry&);
+   static void SetAssociatedFrameBinderForEmbedder(AssociatedFrameBinder binder);
+ 
++  // Optional process-lifetime hook, installed once before browser startup.
++  // Runs after AW's defaults whenever content recomputes WebPreferences.
++  using WebPreferencesOverride = void (*)(
++      content::WebContents*, blink::web_pref::WebPreferences*);
++  static void SetWebPreferencesOverrideForEmbedder(WebPreferencesOverride hook);
++
+   // This is what AwContentBrowserClient::GetAcceptLangs uses.
+   static std::string GetAcceptLangsImpl();
+ 
+-- 
+2.47.3
+

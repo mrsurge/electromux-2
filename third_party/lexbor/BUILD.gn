@@ -1,0 +1,131 @@
+# Copyright (c) 2026 Electromux contributors. MIT license.
+config("headers") {
+  include_dirs = [ "source" ]
+  defines = [ "LEXBOR_STATIC" ]
+}
+source_set("core_sources") {
+  sources = [
+    "source/lexbor/core/array.c",
+    "source/lexbor/core/array_obj.c",
+    "source/lexbor/core/avl.c",
+    "source/lexbor/core/bst.c",
+    "source/lexbor/core/bst_map.c",
+    "source/lexbor/core/conv.c",
+    "source/lexbor/core/diyfp.c",
+    "source/lexbor/core/dobject.c",
+    "source/lexbor/core/dtoa.c",
+    "source/lexbor/core/hash.c",
+    "source/lexbor/core/in.c",
+    "source/lexbor/core/mem.c",
+    "source/lexbor/core/mraw.c",
+    "source/lexbor/core/plog.c",
+    "source/lexbor/core/print.c",
+    "source/lexbor/core/serialize.c",
+    "source/lexbor/core/shs.c",
+    "source/lexbor/core/str.c",
+    "source/lexbor/core/strtod.c",
+    "source/lexbor/core/utils.c",
+  ]
+  configs += [ ":headers", "//build/config/compiler:no_chromium_code" ]
+  configs -= [ "//build/config/compiler:chromium_code", "//build/config/clang:unsafe_buffers" ]
+  # Unmodified upstream C sources use pointer/length APIs.
+  cflags = [ "-Wno-unsafe-buffer-usage" ]
+}
+source_set("css_at_rule_sources") {
+  sources = [
+    "source/lexbor/css/at_rule/state.c",
+  ]
+  configs += [ ":headers", "//build/config/compiler:no_chromium_code" ]
+  configs -= [ "//build/config/compiler:chromium_code", "//build/config/clang:unsafe_buffers" ]
+  # Unmodified upstream C sources use pointer/length APIs.
+  cflags = [ "-Wno-unsafe-buffer-usage" ]
+}
+source_set("css_sources") {
+  sources = [
+    "source/lexbor/css/at_rule.c",
+    "source/lexbor/css/blank.c",
+    "source/lexbor/css/css.c",
+    "source/lexbor/css/declaration.c",
+    "source/lexbor/css/log.c",
+    "source/lexbor/css/parser.c",
+    "source/lexbor/css/property.c",
+    "source/lexbor/css/rule.c",
+    "source/lexbor/css/state.c",
+    "source/lexbor/css/stylesheet.c",
+    "source/lexbor/css/unit.c",
+    "source/lexbor/css/value.c",
+  ]
+  configs += [ ":headers", "//build/config/compiler:no_chromium_code" ]
+  configs -= [ "//build/config/compiler:chromium_code", "//build/config/clang:unsafe_buffers" ]
+  # Unmodified upstream C sources use pointer/length APIs.
+  cflags = [ "-Wno-unsafe-buffer-usage" ]
+}
+source_set("css_property_sources") {
+  sources = [
+    "source/lexbor/css/property/state.c",
+  ]
+  configs += [ ":headers", "//build/config/compiler:no_chromium_code" ]
+  configs -= [ "//build/config/compiler:chromium_code", "//build/config/clang:unsafe_buffers" ]
+  # Unmodified upstream C sources use pointer/length APIs.
+  cflags = [ "-Wno-unsafe-buffer-usage" ]
+}
+source_set("css_selectors_sources") {
+  sources = [
+    "source/lexbor/css/selectors/pseudo.c",
+    "source/lexbor/css/selectors/pseudo_state.c",
+    "source/lexbor/css/selectors/selector.c",
+    "source/lexbor/css/selectors/selectors.c",
+    "source/lexbor/css/selectors/state.c",
+  ]
+  configs += [ ":headers", "//build/config/compiler:no_chromium_code" ]
+  configs -= [ "//build/config/compiler:chromium_code", "//build/config/clang:unsafe_buffers" ]
+  # Unmodified upstream C sources use pointer/length APIs.
+  cflags = [ "-Wno-unsafe-buffer-usage" ]
+}
+source_set("css_syntax_sources") {
+  sources = [
+    "source/lexbor/css/syntax/anb.c",
+    "source/lexbor/css/syntax/parser.c",
+    "source/lexbor/css/syntax/state.c",
+    "source/lexbor/css/syntax/syntax.c",
+    "source/lexbor/css/syntax/token.c",
+    "source/lexbor/css/syntax/tokenizer.c",
+  ]
+  configs += [ ":headers", "//build/config/compiler:no_chromium_code" ]
+  configs -= [ "//build/config/compiler:chromium_code", "//build/config/clang:unsafe_buffers" ]
+  # Unmodified upstream C sources use pointer/length APIs.
+  cflags = [ "-Wno-unsafe-buffer-usage" ]
+}
+source_set("css_syntax_tokenizer_sources") {
+  sources = [
+    "source/lexbor/css/syntax/tokenizer/error.c",
+  ]
+  configs += [ ":headers", "//build/config/compiler:no_chromium_code" ]
+  configs -= [ "//build/config/compiler:chromium_code", "//build/config/clang:unsafe_buffers" ]
+  # Unmodified upstream C sources use pointer/length APIs.
+  cflags = [ "-Wno-unsafe-buffer-usage" ]
+}
+source_set("ports_posix_lexbor_core_sources") {
+  sources = [
+    "source/lexbor/ports/posix/lexbor/core/fs.c",
+    "source/lexbor/ports/posix/lexbor/core/memory.c",
+    "source/lexbor/ports/posix/lexbor/core/perf.c",
+  ]
+  configs += [ ":headers", "//build/config/compiler:no_chromium_code" ]
+  configs -= [ "//build/config/compiler:chromium_code", "//build/config/clang:unsafe_buffers" ]
+  # Unmodified upstream C sources use pointer/length APIs.
+  cflags = [ "-Wno-unsafe-buffer-usage" ]
+}
+static_library("css") {
+  public_configs = [ ":headers" ]
+  deps = [
+    ":core_sources",
+    ":css_at_rule_sources",
+    ":css_sources",
+    ":css_property_sources",
+    ":css_selectors_sources",
+    ":css_syntax_sources",
+    ":css_syntax_tokenizer_sources",
+    ":ports_posix_lexbor_core_sources",
+  ]
+}

@@ -5,6 +5,7 @@
 #ifndef ELECTRON_SHELL_BROWSER_API_ELECTRON_API_IPC_EVENT_H_
 #define ELECTRON_SHELL_BROWSER_API_ELECTRON_API_IPC_EVENT_H_
 
+#include "build/build_config.h"
 #include <cstdint>
 
 #include "content/public/browser/global_routing_id.h"
@@ -74,6 +75,7 @@ class IpcMainEvent final : public gin::Wrappable<IpcMainEvent>,
   cppgc::Member<gin_helper::internal::ReplyChannel> reply_channel_;
 };
 
+#if !BUILDFLAG(IS_ANDROID)
 // The same for IPC from a service worker (ServiceWorkerMain.ipc).
 class IpcMainServiceWorkerEvent final
     : public gin::Wrappable<IpcMainServiceWorkerEvent>,
@@ -121,6 +123,8 @@ class IpcMainServiceWorkerEvent final
   v8::TracedReference<v8::Value> ports_;
   cppgc::Member<gin_helper::internal::ReplyChannel> reply_channel_;
 };
+
+#endif
 
 // The reply channel of either kind of event, if it has one.
 gin_helper::internal::ReplyChannel* ReplyChannelOf(v8::Isolate* isolate,

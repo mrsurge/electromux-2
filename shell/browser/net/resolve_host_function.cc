@@ -16,9 +16,12 @@
 #include "net/dns/public/host_resolver_results.h"
 #include "net/dns/public/resolve_error_info.h"
 #include "services/network/public/mojom/network_context.mojom.h"
-#include "shell/browser/electron_browser_context.h"
+#include "content/public/browser/browser_context.h"
+#include "build/build_config.h"
 #include "shell/common/process_util.h"
+#if !BUILDFLAG(IS_ANDROID)
 #include "shell/services/node/node_service.h"
+#endif
 #include "url/origin.h"
 
 using content::BrowserThread;
@@ -26,7 +29,7 @@ using content::BrowserThread;
 namespace electron {
 
 ResolveHostFunction::ResolveHostFunction(
-    ElectronBrowserContext* browser_context,
+    content::BrowserContext* browser_context,
     std::string host,
     network::mojom::ResolveHostParametersPtr params,
     ResolveHostCallback callback)
@@ -55,12 +58,15 @@ void ResolveHostFunction::Run() {
       net::ResolveErrorInfo(net::ERR_FAILED),
       /*resolved_addresses=*/net::AddressList(),
       /*endpoint_results_with_metadata=*/net::HostResolverEndpointResults()));
+#if !BUILDFLAG(IS_ANDROID)
   if (electron::IsUtilityProcess()) {
     URLLoaderBundle::GetInstance()->GetHostResolver()->ResolveHost(
         network::mojom::HostResolverHost::NewHostPortPair(host_port_pair),
         net::NetworkAnonymizationKey(), std::move(params_),
         std::move(resolve_host_client));
-  } else {
+  } else
+#endif
+  {
     DCHECK_CURRENTLY_ON(BrowserThread::UI);
     browser_context_->GetDefaultStoragePartition()
         ->GetNetworkContext()

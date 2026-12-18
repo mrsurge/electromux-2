@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <style name="ElectromuxDialogPopUp">
+    <item name="android:windowEnterAnimation">@anim/dialog_pop_up</item>
+    <item name="android:windowExitAnimation">@anim/dialog_pop_down</item>
+  </style>
+  <style name="ElectromuxDialogFade">
+    <item name="android:windowEnterAnimation">@anim/dialog_fade_in</item>
+    <item name="android:windowExitAnimation">@anim/dialog_fade_out</item>
+  </style>
+  <style name="ElectromuxDialogFadeNone">
+    <item name="android:windowEnterAnimation">@anim/dialog_fade_in</item>
+    <item name="android:windowExitAnimation">@null</item>
+  </style>
+  <style name="ElectromuxDialogFadePop">
+    <item name="android:windowEnterAnimation">@anim/dialog_fade_in</item>
+    <item name="android:windowExitAnimation">@anim/dialog_pop_down</item>
+  </style>
+  <style name="ElectromuxDialogPopFade">
+    <item name="android:windowEnterAnimation">@anim/dialog_pop_up</item>
+    <item name="android:windowExitAnimation">@anim/dialog_fade_out</item>
+  </style>
+  <style name="ElectromuxDialogPopNone">
+    <item name="android:windowEnterAnimation">@anim/dialog_pop_up</item>
+    <item name="android:windowExitAnimation">@null</item>
+  </style>
+  <style name="ElectromuxDialogNoneFade">
+    <item name="android:windowEnterAnimation">@null</item>
+    <item name="android:windowExitAnimation">@anim/dialog_fade_out</item>
+  </style>
+  <style name="ElectromuxDialogNonePop">
+    <item name="android:windowEnterAnimation">@null</item>
+    <item name="android:windowExitAnimation">@anim/dialog_pop_down</item>
+  </style>
+</resources>

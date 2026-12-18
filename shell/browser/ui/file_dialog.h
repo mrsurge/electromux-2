@@ -5,6 +5,7 @@
 #ifndef ELECTRON_SHELL_BROWSER_UI_FILE_DIALOG_H_
 #define ELECTRON_SHELL_BROWSER_UI_FILE_DIALOG_H_
 
+#include <map>
 #include <optional>
 #include <string>
 #include <utility>
@@ -15,6 +16,10 @@
 #include "base/memory/raw_ptr_exclusion.h"
 #include "build/build_config.h"
 #include "ui/gfx/native_ui_types.h"
+
+#if BUILDFLAG(IS_ANDROID)
+#include "shell/android/native_style.h"
+#endif
 
 #if BUILDFLAG(IS_LINUX)
 #include <bits/stdint-uintn.h>
@@ -69,6 +74,11 @@ struct DialogSettings {
   bool force_detached = false;
   bool security_scoped_bookmarks = false;
 
+#if BUILDFLAG(IS_ANDROID)
+  bool use_document_picker = false;
+  electromux::style::Hints presentation_hints;
+  std::map<std::string, electromux::style::Hints> part_hints;
+#endif
   DialogSettings();
   DialogSettings(const DialogSettings&);
   ~DialogSettings();

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="electromux_default_accent">#8AB4F8</color>
+    <color name="electromux_default_control_highlight">#338AB4F8</color>
+    <color name="electromux_default_selection_highlight">#4D8AB4F8</color>
+</resources>

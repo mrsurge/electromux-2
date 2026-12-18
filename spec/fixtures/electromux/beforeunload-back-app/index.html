@@ -1,0 +1,10 @@
+<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><meta charset="utf-8">
+<style>body{background:#202124;color:#fff;font:18px sans-serif;padding:20px}button{padding:16px;font-size:18px}</style>
+<h2>Unsaved work — Android Back test</h2><p id="status">1. Press Android Back. This window should remain open.</p>
+<button id="allow" disabled>2. Allow the next Back to close</button>
+<script>
+window.onbeforeunload=()=>false;
+closeTest.onStatus(value=>{statusText.textContent=value;document.getElementById('allow').disabled=false;});
+const statusText=document.getElementById('status');
+document.getElementById('allow').onclick=()=>{closeTest.allow();statusText.textContent='3. Press Android Back again. The window should close.';};
+</script>

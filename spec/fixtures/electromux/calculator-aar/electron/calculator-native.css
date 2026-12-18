@@ -1,0 +1,13 @@
+title-bar, menu-bar, taskbar, menu-panel, message-box, file-picker, file-picker-filter-panel, browser-select-panel { background-color:#eeeeee; color:#222222; }
+title-bar-control, taskbar-button, button, file-picker-accept, file-picker-cancel, browser-select-accept, browser-select-cancel { background-color:#e0e0e0; color:#222222; border-radius:5px; }
+menu-item, file-picker-row, browser-select-row { color:#222222; accent-color:#6200ee; }
+taskbar-button.active, button.default, file-picker-accept { background-color:#6200ee; color:white; }
+menu-item:focus, menu-item:checked, file-picker-row:checked, browser-select-row:checked { background-color:#00695c; color:white; }
+floating-window, message-box, menu-panel, file-picker { border-radius:8px; }
+@media (prefers-color-scheme:dark) {
+  title-bar, menu-bar, taskbar, menu-panel, message-box, file-picker, file-picker-filter-panel, browser-select-panel { background-color:#303134; color:#f4f4f4; }
+  title-bar-control, taskbar-button, button, file-picker-accept, file-picker-cancel, browser-select-accept, browser-select-cancel { background-color:#424348; color:#f4f4f4; }
+  menu-item, file-picker-row, browser-select-row { color:#f4f4f4; accent-color:#bb86fc; }
+  taskbar-button.active, button.default, file-picker-accept { background-color:#bb86fc; color:#201528; }
+  menu-item:focus, menu-item:checked, file-picker-row:checked, browser-select-row:checked { background-color:#70d5c6; color:#132421; }
+}

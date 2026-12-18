@@ -14,15 +14,18 @@ namespace net {
 struct CookieChangeInfo;
 }  // namespace net
 
-namespace electron {
+namespace content {
+class BrowserContext;
+}  // namespace content
 
-class ElectronBrowserContext;
+namespace electron {
 
 // Sends cookie-change notifications on the UI thread.
 class CookieChangeNotifier : private network::mojom::CookieChangeListener {
  public:
-  explicit CookieChangeNotifier(ElectronBrowserContext* browser_context);
+  explicit CookieChangeNotifier(content::BrowserContext* browser_context);
   ~CookieChangeNotifier() override;
+  content::BrowserContext* browser_context() const { return browser_context_; }
 
   // disable copy
   CookieChangeNotifier(const CookieChangeNotifier&) = delete;
@@ -40,7 +43,7 @@ class CookieChangeNotifier : private network::mojom::CookieChangeListener {
   // network::mojom::CookieChangeListener implementation.
   void OnCookieChange(const net::CookieChangeInfo& change) override;
 
-  raw_ptr<ElectronBrowserContext> browser_context_;
+  raw_ptr<content::BrowserContext> browser_context_;
   base::RepeatingCallbackList<void(const net::CookieChangeInfo& change)>
       cookie_change_sub_list_;
 

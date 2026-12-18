@@ -5,6 +5,9 @@
 #include "shell/common/gin_converters/file_dialog_converter.h"
 
 #include "gin/dictionary.h"
+#if BUILDFLAG(IS_ANDROID)
+#include "shell/common/gin_converters/value_converter.h"
+#endif
 #include "shell/browser/api/electron_api_browser_window.h"
 #include "shell/common/gin_converters/file_path_converter.h"
 #include "shell/common/gin_converters/native_window_converter.h"
@@ -52,6 +55,34 @@ bool Converter<file_dialog::DialogSettings>::FromV8(
   dict.Get("properties", &(out->properties));
   dict.Get("showsTagField", &(out->shows_tag_field));
   dict.Get("securityScopedBookmarks", &(out->security_scoped_bookmarks));
+#if BUILDFLAG(IS_ANDROID)
+  base::DictValue hints;
+  if (dict.Get("presentationHints", &hints)) {
+    const auto* picker = hints.FindStringByDottedPath("android.picker");
+    out->use_document_picker = picker && *picker == "document";
+    if (const auto* id = hints.FindString("id")) out->presentation_hints.id = *id;
+    if (const auto* classes = hints.FindList("classes")) {
+      for (const auto& value : *classes)
+        if (value.is_string()) out->presentation_hints.classes.push_back(value.GetString());
+    }
+    if (const auto* parts = hints.FindDict("parts")) {
+      for (const auto [name, value] : *parts) {
+        if (!value.is_dict()) continue;
+        electromux::style::Hints part;
+        const auto& entry = value.GetDict();
+        if (const auto* id = entry.FindString("id")) part.id = *id;
+        if (const auto* classes = entry.FindList("classes"))
+          for (const auto& item : *classes) if (item.is_string()) part.classes.push_back(item.GetString());
+        if (const auto* styles = entry.FindDict("style"))
+          for (const auto [key, item] : *styles) if (item.is_string()) part.style.emplace(key, item.GetString());
+        out->part_hints.emplace(name, std::move(part));
+      }
+    }
+    if (const auto* styles = hints.FindDict("style"))
+      for (const auto [key, value] : *styles)
+        if (value.is_string()) out->presentation_hints.style.emplace(key, value.GetString());
+  }
+#endif
   return true;
 }
 

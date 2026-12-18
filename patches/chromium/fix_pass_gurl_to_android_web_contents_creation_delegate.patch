@@ -1,0 +1,23 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Sergio Perez <mrsergioperez@gmail.com>
+Date: Sat, 07 Nov 2026 23:10:46 -0000
+Subject: fix: pass GURL to Android web contents creation delegate
+
+The Electron full-params window creation patch passes target_url.spec()
+to GURLAndroid::FromNativeGURL, which requires a GURL reference rather
+than a string. Pass the existing target_url directly so Android embedders
+compile while preserving the requested URL and Java delegate contract.
+
+diff --git a/components/embedder_support/android/delegate/web_contents_delegate_android.cc b/components/embedder_support/android/delegate/web_contents_delegate_android.cc
+index a34029e226bc4a303eb7d3a014695051d95d8c77..46869b937fcfa743fd5ca3551829ee37ff7fd497 100644
+--- a/components/embedder_support/android/delegate/web_contents_delegate_android.cc
++++ b/components/embedder_support/android/delegate/web_contents_delegate_android.cc
+@@ -249,7 +249,7 @@ bool WebContentsDelegateAndroid::IsWebContentsCreationOverridden(
+     return false;
+   }
+   ScopedJavaLocalRef<jobject> java_gurl =
+-      url::GURLAndroid::FromNativeGURL(env, params.target_url.spec());
++      url::GURLAndroid::FromNativeGURL(env, params.target_url);
+   return !Java_WebContentsDelegateAndroid_shouldCreateWebContents(env, obj,
+                                                                   java_gurl);
+ }

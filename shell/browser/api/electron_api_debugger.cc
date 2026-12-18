@@ -15,7 +15,11 @@
 #include "content/public/browser/web_contents.h"
 #include "gin/arguments.h"
 #include "gin/object_template_builder.h"
+#include "shell/browser/api/electron_api_web_contents.h"
 #include "shell/browser/javascript_environment.h"
+#if BUILDFLAG(IS_ANDROID)
+#include "shell/common/gin_helper/node_entry_scope.h"
+#endif
 #include "shell/common/gin_converters/value_converter.h"
 #include "shell/common/gin_helper/handle.h"
 #include "shell/common/gin_helper/promise.h"
@@ -26,6 +30,18 @@
 using content::DevToolsAgentHost;
 
 namespace electron::api {
+
+v8::Local<v8::Value> WebContents::Debugger(v8::Isolate* isolate) {
+  if (!debugger_) {
+    debugger_ = electron::api::Debugger::Create(isolate, web_contents());
+  }
+
+  v8::Local<v8::Object> wrapper;
+  if (!debugger_->GetWrapper(isolate).ToLocal(&wrapper)) {
+    return v8::Null(isolate);
+  }
+  return v8::Local<v8::Value>::New(isolate, wrapper);
+}
 
 gin::WrapperInfo Debugger::kWrapperInfo =
     electron::MakeWrapperInfo(electron::kElectronDebugger);
@@ -43,6 +59,18 @@ Debugger::~Debugger() {
 void Debugger::AgentHostClosed(DevToolsAgentHost* agent_host) {
   DCHECK(agent_host == agent_host_);
   agent_host_ = nullptr;
+#if BUILDFLAG(IS_ANDROID)
+  auto* isolate = JavascriptEnvironment::GetIsolate();
+  v8::HandleScope handles(isolate);
+#endif
+#if BUILDFLAG(IS_ANDROID)
+  v8::Local<v8::Object> wrapper;
+  if (!GetWrapper(isolate).ToLocal(&wrapper))
+    return;
+  auto context = wrapper->GetCreationContextChecked(isolate);
+  v8::Context::Scope context_scope(context);
+  gin_helper::NodeEntryScope callbacks(context, wrapper);
+#endif
   ClearPendingRequests();
   Emit("detach", "target closed");
 }
@@ -56,6 +84,14 @@ void Debugger::DispatchProtocolMessage(DevToolsAgentHost* agent_host,
   v8::Isolate* isolate = JavascriptEnvironment::GetIsolate();
   v8::HandleScope handle_scope(isolate);
 
+#if BUILDFLAG(IS_ANDROID)
+  v8::Local<v8::Object> wrapper;
+  if (!GetWrapper(isolate).ToLocal(&wrapper))
+    return;
+  auto context = wrapper->GetCreationContextChecked(isolate);
+  v8::Context::Scope context_scope(context);
+  gin_helper::NodeEntryScope callbacks(context, wrapper);
+#endif
   const std::string_view message_str = base::as_string_view(message);
   std::optional<base::Value> parsed_message = base::JSONReader::Read(
       message_str, base::JSON_REPLACE_INVALID_CHARACTERS);

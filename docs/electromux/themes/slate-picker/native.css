@@ -1,0 +1,65 @@
+file-picker { background-color: #f8fafc; color: #202124; border-radius: 16px; }
+file-picker-title { font-size: 22px; font-weight: 700; }
+file-picker-row { padding: 12px 8px; color: #202124; }
+file-picker-row.folder { font-weight: 700; }
+file-picker-row:checked { background-color: #dbeafe; }
+file-picker-path, file-picker-filename { border-width: 1px; border-style: solid; border-color: #64748b; border-radius: 6px; padding: 8px; }
+file-picker-status { font-size: 12px; }
+file-picker-accept { background-color: #2458a6; color: white; border-radius: 8px; padding: 8px 12px; }
+file-picker-accept:disabled { background-color: #64748b; color: #e2e8f0; }
+file-picker-cancel { border-width: 1px; border-style: solid; border-color: #64748b; border-radius: 8px; padding: 8px 12px; }
+#save-name { border-color: #2458a6; }
+@media (prefers-color-scheme: dark) {
+ file-picker { background-color: #20242c; color: #e5e7eb; }
+ file-picker-row { color: #e5e7eb; }
+ file-picker-row:checked { background-color: #1e40af; color: white; }
+ file-picker-path, file-picker-filename { border-color: #94a3b8; }
+}
+
+file-picker-filter-panel { padding: 4px; border-radius: 8px; background-color: #f8fafc; color: #202124; }
+file-picker-filter-row { padding: 12px; font-size: 14px; }
+file-picker-filter-row:checked { background-color: #dbeafe; color: #1e40af; }
+message-box.overwrite { border-radius: 20px; padding: 16px; }
+message-box-title.overwrite { font-size: 22px; font-weight: 700; }
+button.overwrite.default { background-color: #2458a6; color: white; border-radius: 8px; }
+file-picker.browser { border-radius: 18px; }
+@media (prefers-color-scheme:dark) {
+ file-picker-filter-panel { background-color: #252a33; color: #e5e7eb; }
+ file-picker-filter-row:checked { background-color: #1e40af; color: white; }
+}
+
+file-picker-navigation {padding:4px;}
+file-picker-home, file-picker-shared, file-picker-up {border-width:1px;border-style:solid;border-color:#808080;border-radius:6px;font-size:13px;padding:6px 4px;}
+file-picker-path-toggle, file-picker-navigate {background-color:#2458a6;color:white;border-radius:6px;font-size:13px;padding:6px 4px;}
+
+file-picker-home, file-picker-shared, file-picker-path-toggle, file-picker-navigate, file-picker-accept {box-shadow:0 2px 3px 0 #0006;}
+file-picker-up, file-picker-cancel {box-shadow:none;}
+file-picker-accept:disabled {box-shadow:none;}
+file-picker-accept:focus {box-shadow:0 0 4px 0 #2458a688;}
+
+file-picker-list {background-color:#80808018;border-width:1px;border-style:solid;border-color:#80808080;border-radius:8px;padding:4px 8px;}
+
+/* Frozen template decoration: margins/shadows stay outside native padding. */
+file-picker {margin:2px;box-shadow:0 3px 6px 0 #0006;}
+file-picker-navigation {margin:0 0 4px;box-shadow:none;}
+file-picker-list {margin:2px 4px;box-shadow:0 2px 3px 0 #0004;}
+file-picker-path, file-picker-filename {margin:2px 4px;box-shadow:0 1px 2px 0 #0004;}
+file-picker-actions {margin:4px 0 0;box-shadow:none;}
+file-picker-filter {margin:2px 4px;box-shadow:0 1px 2px 0 #0004;}
+
+/* Row/checkbox state changes reuse a fixed maximum shadow envelope. */
+file-picker-row {margin:2px 4px;box-shadow:none;}
+file-picker-row.folder {box-shadow:0 1px 2px 0 #0003;}
+file-picker-row:checked {box-shadow:0 1px 3px 0 #2458a650;}
+file-picker-hidden {margin:0 4px 0 0;box-shadow:0 1px 2px 0 #0003;}
+file-picker-hidden:checked {box-shadow:0 1px 3px 0 #2458a650;}
+file-picker-filter-panel {margin:4px 6px;box-shadow:0 3px 5px 0 #0006;}
+file-picker-filter-row {margin:2px 4px;box-shadow:none;}
+file-picker-filter-row:checked {box-shadow:0 1px 2px 0 #2458a650;}
+file-picker-home, file-picker-shared, file-picker-up, file-picker-path-toggle, file-picker-navigate {margin:0 1px;}
+file-picker-accept, file-picker-cancel {margin:0 2px;}
+
+/* Opt-in color state transitions; native layout and ripple stay native. */
+file-picker-home, file-picker-shared, file-picker-up, file-picker-path-toggle, file-picker-navigate, file-picker-accept, file-picker-cancel, file-picker-row, file-picker-filter-row {transition: background-color 180ms ease-out, color 180ms ease-out, border-color 180ms ease-out;}
+file-picker-home:focus, file-picker-shared:focus, file-picker-up:focus {background-color:#dbeafe;color:#1e40af;}
+@media (prefers-color-scheme:dark) {file-picker-home:focus, file-picker-shared:focus, file-picker-up:focus {background-color:#1e40af;color:white;}}

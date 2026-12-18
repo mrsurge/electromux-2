@@ -20,7 +20,9 @@
 #include "content/public/renderer/render_frame.h"
 #include "crypto/hash.h"
 #include "electron/buildflags/buildflags.h"
+#if !BUILDFLAG(IS_ANDROID)
 #include "electron/electron_version.h"
+#endif
 #include "electron/shell/common/api/api.mojom.h"
 #include "mojo/public/cpp/base/big_buffer.h"
 #include "mojo/public/cpp/bindings/associated_remote.h"
@@ -99,9 +101,12 @@ const mojom::PreloadScriptData* LookupPreloadScript(
   if (render_frame) {
     if (auto* api_service = ElectronApiServiceImpl::Get(render_frame))
       data = &api_service->startup_data();
-  } else if (service_worker_data) {
+  }
+#if !BUILDFLAG(IS_ANDROID)
+  else if (service_worker_data) {
     data = &service_worker_data->worker_startup_data();
   }
+#endif
   if (!data || !*data)
     return nullptr;
   for (const auto& ps : (*data)->preload_scripts) {
@@ -242,7 +247,11 @@ v8::Local<v8::Value> BuildVersions(v8::Isolate* isolate) {
     else
       versions.SetReadOnly(key, value);
   }
+#if BUILDFLAG(IS_ANDROID)
+  versions.SetReadOnly("electron", ELECTROMUX_ELECTRON_VERSION);
+#else
   versions.SetReadOnly(ELECTRON_PROJECT_NAME, ELECTRON_VERSION_STRING);
+#endif
   versions.SetReadOnly("chrome", CHROME_VERSION_STRING);
 #if BUILDFLAG(HAS_VENDOR_VERSION)
   versions.SetReadOnly(BUILDFLAG(VENDOR_VERSION_NAME),

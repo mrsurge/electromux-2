@@ -1,0 +1,28 @@
+<!doctype html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Presentation dialog</title>
+<style>
+*{box-sizing:border-box}html,body{height:100%;margin:0;background:transparent;color:#edf2f7;font:14px system-ui,sans-serif}
+.card{background:#111820;height:100%;display:flex;flex-direction:column;border:1px solid #343b44;border-radius:var(--dialog-radius,3px);overflow:hidden}
+header{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid #343b44;background:#151b22;font-weight:600}
+header #title{flex:1}#close{min-height:32px;padding:0 8px;font-size:24px;background:transparent;border:0}header .icon{color:#80a6ff}main{padding:14px;overflow:auto;flex:1}p{margin:0 0 10px;color:#adb7c2;line-height:1.4}
+pre{white-space:pre-wrap;font:11px monospace;margin:0;color:#a9c5ff}
+footer{display:flex;justify-content:flex-end;gap:8px;padding:11px 14px;border-top:1px solid #343b44}
+button{min-height:38px;padding:7px 14px;border:1px solid #3b4652;border-radius:2px;background:#1b2530;color:inherit;font:inherit;cursor:pointer}
+#ok{background:#5b8dff;border-color:#5b8dff;color:white}
+</style></head><body><section class="card">
+<header><span class="icon">▣</span><span id="title">Presentation dialog</span><button id="close" aria-label="Close dialog">×</button></header>
+<main><p>Reusable HTML content, native window placement, real Electron IPC.</p><pre id="hints"></pre></main>
+<footer><button id="cancel">Cancel</button><button id="ok">OK</button></footer>
+</section><script>
+// Configure is a main-world page function; the isolated bridge only sends choices.
+window.configurePresentation=data=>{
+ if(Number.isFinite(data.cornerRadius))document.documentElement.style.setProperty('--dialog-radius',data.cornerRadius+'px');
+ document.querySelector('#title').textContent='TE2-style dialog · '+data.name;
+ document.querySelector('#hints').textContent=JSON.stringify(data.hints,null,2);
+};
+document.querySelector('#close').onclick=()=>presentationDialog.choose('close');
+document.addEventListener('keydown',event=>{if(event.key==='Escape')presentationDialog.choose('close');});
+document.querySelector('#ok').onclick=()=>presentationDialog.choose('ok');
+document.querySelector('#cancel').onclick=()=>presentationDialog.choose('cancel');
+</script></body></html>

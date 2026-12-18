@@ -4,6 +4,11 @@
 
 #include "shell/browser/api/electron_api_web_frame_main.h"
 
+#include "build/build_config.h"
+#if BUILDFLAG(IS_ANDROID)
+#include "shell/browser/api/electron_api_web_contents.h"
+#endif
+
 #include "mojo/public/cpp/bindings/callback_helpers.h"
 
 #include <string>
@@ -28,7 +33,9 @@
 #include "mojo/public/cpp/bindings/callback_helpers.h"
 #include "printing/buildflags/buildflags.h"
 #include "services/service_manager/public/cpp/interface_provider.h"
+#if !BUILDFLAG(IS_ANDROID)
 #include "shell/browser/api/message_port.h"
+#endif
 #include "shell/browser/browser.h"
 #include "shell/browser/javascript_environment.h"
 #include "shell/common/api/api.mojom.h"
@@ -262,7 +269,9 @@ void WebFrameMain::UpdateRenderFrameHost(content::RenderFrameHost* rfh) {
   render_frame_disposed_ = false;
   render_frame_detached_ = false;
   TeardownMojoConnection();
+#if !BUILDFLAG(IS_ANDROID)
   MaybeSetupMojoConnection();
+#endif
 }
 
 bool WebFrameMain::CheckRenderFrame() const {
@@ -299,6 +308,14 @@ v8::Local<v8::Promise> WebFrameMain::ExecuteJavaScript(
     return handle;
   }
 
+#if BUILDFLAG(IS_ANDROID)
+  auto* frame = render_frame_host();
+  auto* contents = frame ? WebContents::From(content::WebContents::FromRenderFrameHost(frame)) : nullptr;
+  if (!contents || !contents->IsActiveAndroidDocumentFrame(frame)) {
+    promise.RejectWithErrorMessage("Frame is not an active Electron document");
+    return handle;
+  }
+#endif
   static_cast<content::RenderFrameHostImpl*>(render_frame_host())
       ->ExecuteJavaScriptForTests(
           code, user_gesture, true /* resolve_promises */,
@@ -321,6 +338,7 @@ v8::Local<v8::Promise> WebFrameMain::ExecuteJavaScript(
   return handle;
 }
 
+#if !BUILDFLAG(IS_ANDROID)
 v8::Local<v8::Promise> WebFrameMain::PrintToPDF(gin::Arguments* args) {
   v8::Isolate* isolate = args->isolate();
 #if BUILDFLAG(ENABLE_PRINTING)
@@ -372,6 +390,8 @@ void WebFrameMain::SaveVideoFrameAs(int x, int y) {
   return render_frame_host()->ExecuteMediaPlayerActionAtLocation(location,
                                                                  action);
 }
+
+#endif
 
 bool WebFrameMain::Reload() {
   if (!CheckRenderFrame())
@@ -448,6 +468,16 @@ void WebFrameMain::DeliverMessage(v8::Isolate* isolate,
         "Render frame was disposed before WebFrameMain could be accessed");
     return;
   }
+#if BUILDFLAG(IS_ANDROID)
+  auto* rfh = render_frame_host();
+  auto* contents = WebContents::From(content::WebContents::FromRenderFrameHost(rfh));
+  if (!rfh->IsRenderFrameLive() || !contents ||
+      !contents->CanUseAndroidFrameApi(rfh)) {
+    WarnIPCSendFailed(
+        isolate, source, "Frame is not an active Android BrowserWindow main frame");
+    return;
+  }
+#endif
   GetRendererApi()->Message(internal, channel, std::move(message));
 }
 
@@ -464,6 +494,14 @@ void WebFrameMain::MaybeSetupMojoConnection() {
                  "is disposed";
     return;
   }
+
+#if BUILDFLAG(IS_ANDROID)
+  auto* frame = render_frame_host();
+  auto* contents = WebContents::From(content::WebContents::FromRenderFrameHost(frame));
+  if (!frame->IsRenderFrameLive() || !contents ||
+      !contents->CanUseAndroidFrameApi(frame))
+    return;
+#endif
 
   if (!renderer_api_) {
     pending_receiver_ = renderer_api_.BindNewPipeAndPassReceiver();
@@ -483,7 +521,35 @@ void WebFrameMain::MaybeSetupMojoConnection() {
   }
 }
 
+#if !BUILDFLAG(IS_ANDROID)
 // static
+v8::Local<v8::Promise> WebFrameMain::TransferSharedTexture(
+    v8::Isolate* isolate,
+    v8::Local<v8::Value> transfer,
+    const std::string& texture_id,
+    v8::Local<v8::Value> args) {
+  gin_helper::Promise<v8::Local<v8::Value>> promise(isolate);
+  v8::Local<v8::Promise> handle = promise.GetHandle();
+  electron::SerializedValue serialized_transfer, serialized_args;
+  if (!electron::SerializeV8Value(isolate, transfer, &serialized_transfer) ||
+      !electron::SerializeV8Value(isolate, args, &serialized_args)) {
+    promise.RejectWithErrorMessage("Failed to serialize arguments");
+    return handle;
+  }
+  mojom::ElectronFrame* frame = GetFrameApi();
+  if (!frame) {
+    promise.RejectWithErrorMessage(
+        "Render frame was disposed before WebFrameMain could be accessed");
+    return handle;
+  }
+  frame->ReceiveSharedTexture(std::move(serialized_transfer), texture_id,
+                              std::move(serialized_args),
+                              BindPromiseToReply(std::move(promise)));
+  return handle;
+}
+
+#endif
+
 base::OnceCallback<void(bool, electron::SerializedValue, const std::string&)>
 WebFrameMain::BindPromiseToReply(
     gin_helper::Promise<v8::Local<v8::Value>> promise) {
@@ -515,34 +581,15 @@ WebFrameMain::BindPromiseToReply(
                      electron::SerializedValue(), std::string()));
 }
 
-v8::Local<v8::Promise> WebFrameMain::TransferSharedTexture(
-    v8::Isolate* isolate,
-    v8::Local<v8::Value> transfer,
-    const std::string& texture_id,
-    v8::Local<v8::Value> args) {
-  gin_helper::Promise<v8::Local<v8::Value>> promise(isolate);
-  v8::Local<v8::Promise> handle = promise.GetHandle();
-  electron::SerializedValue serialized_transfer, serialized_args;
-  if (!electron::SerializeV8Value(isolate, transfer, &serialized_transfer) ||
-      !electron::SerializeV8Value(isolate, args, &serialized_args)) {
-    promise.RejectWithErrorMessage("Failed to serialize arguments");
-    return handle;
-  }
-  mojom::ElectronFrame* frame = GetFrameApi();
-  if (!frame) {
-    promise.RejectWithErrorMessage(
-        "Render frame was disposed before WebFrameMain could be accessed");
-    return handle;
-  }
-  frame->ReceiveSharedTexture(std::move(serialized_transfer), texture_id,
-                              std::move(serialized_args),
-                              BindPromiseToReply(std::move(promise)));
-  return handle;
-}
-
 mojom::ElectronFrame* WebFrameMain::GetFrameApi() {
   if (!HasRenderFrame() || !render_frame_host()->IsRenderFrameLive())
     return nullptr;
+#if BUILDFLAG(IS_ANDROID)
+  auto* contents = WebContents::From(
+      content::WebContents::FromRenderFrameHost(render_frame_host()));
+  if (!contents || !contents->CanUseAndroidFrameApi(render_frame_host()))
+    return nullptr;
+#endif
   if (!frame_api_ || !frame_api_.is_connected()) {
     frame_api_.reset();
     render_frame_host()->GetRemoteAssociatedInterfaces()->GetInterface(
@@ -572,6 +619,7 @@ void WebFrameMain::OnRendererConnectionError() {
   return true;
 }
 
+#if !BUILDFLAG(IS_ANDROID)
 void WebFrameMain::PostMessage(v8::Isolate* isolate,
                                const std::string& channel,
                                v8::Local<v8::Value> message_value,
@@ -604,6 +652,8 @@ void WebFrameMain::PostMessage(v8::Isolate* isolate,
   GetRendererApi()->ReceivePostMessage(channel,
                                        std::move(transferable_message));
 }
+
+#endif
 
 bool WebFrameMain::Detached() const {
   return render_frame_detached_;
@@ -717,6 +767,7 @@ std::string_view WebFrameMain::LifecycleStateForTesting() const {
   return {};
 }
 
+#if !BUILDFLAG(IS_ANDROID)
 v8::Local<v8::Promise> WebFrameMain::CollectDocumentJSCallStack(
     gin::Arguments* args) {
   gin_helper::Promise<base::Value> promise(args->isolate());
@@ -787,6 +838,8 @@ void WebFrameMain::CollectedJavaScriptCallStack(
   }
 }
 
+#endif
+
 void WebFrameMain::DOMContentLoaded() {
   Emit("dom-ready");
 }
@@ -801,6 +854,12 @@ WebFrameMain* WebFrameMain::From(v8::Isolate* isolate,
                                  content::RenderFrameHost* rfh) {
   if (!rfh)
     return nullptr;
+#if BUILDFLAG(IS_ANDROID)
+  // Borrowed frames require the AW WebContents observer to forward disposal.
+  // Observing a frame does not authorize Electron renderer capabilities.
+  if (!WebContents::From(content::WebContents::FromRenderFrameHost(rfh)))
+    return nullptr;
+#endif
 
   WebFrameMain* web_frame = nullptr;
   switch (GetLifecycleState(rfh)) {
@@ -852,16 +911,20 @@ void WebFrameMain::FillObjectTemplate(v8::Isolate* isolate,
                                       v8::Local<v8::ObjectTemplate> templ) {
   gin_helper::ObjectTemplateBuilder(isolate, templ)
       .SetMethod<&WebFrameMain::ExecuteJavaScript>("executeJavaScript")
+#if !BUILDFLAG(IS_ANDROID)
       .SetMethod<&WebFrameMain::CollectDocumentJSCallStack>(
           "collectJavaScriptCallStack")
       .SetMethod<&WebFrameMain::PrintToPDF>("printToPDF")
       .SetMethod<&WebFrameMain::CopyVideoFrameAt>("copyVideoFrameAt")
       .SetMethod<&WebFrameMain::SaveVideoFrameAs>("saveVideoFrameAs")
+#endif
       .SetMethod<&WebFrameMain::Reload>("reload")
       .SetMethod<&WebFrameMain::IsDestroyed>("isDestroyed")
       .SetMethod<&WebFrameMain::Send>("send")
+#if !BUILDFLAG(IS_ANDROID)
       .SetMethod<&WebFrameMain::TransferSharedTexture>("_transferSharedTexture")
       .SetMethod<&WebFrameMain::PostMessage>("postMessage")
+#endif
       .SetProperty<&WebFrameMain::Detached>("detached")
       .SetProperty<&WebFrameMain::FrameTreeNodeID>("frameTreeNodeId")
       .SetProperty<&WebFrameMain::Name>("name")

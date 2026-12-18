@@ -1,0 +1,70 @@
+From 1bf8a764a1295e965f8ec2a58af297496be82e30 Mon Sep 17 00:00:00 2001
+From: Sergio Perez <mrsergioperez@gmail.com>
+Date: Mon, 9 Nov 2026 01:50:18 -0600
+Subject: [PATCH] build: allow WebView embedder browser context factory
+
+---
+ .../browser/aw_browser_context_store.cc          | 16 ++++++++++++++--
+ .../browser/aw_browser_context_store.h           |  9 +++++++++
+ 2 files changed, 23 insertions(+), 2 deletions(-)
+
+diff --git a/android_webview/browser/aw_browser_context_store.cc b/android_webview/browser/aw_browser_context_store.cc
+index b756c83b0a..e58c38efbf 100644
+--- a/android_webview/browser/aw_browser_context_store.cc
++++ b/android_webview/browser/aw_browser_context_store.cc
+@@ -45,9 +45,18 @@ constexpr char kProfileNameKey[] = "name";
+ constexpr char kProfilePathKey[] = "path";
+ 
+ bool g_initialized = false;
++AwBrowserContextStore::ContextFactory g_context_factory = nullptr;
+ 
+ }  // namespace
+ 
++// static
++void AwBrowserContextStore::SetContextFactoryForEmbedder(ContextFactory factory) {
++  CHECK(!g_initialized);
++  CHECK(!g_context_factory);
++  CHECK(factory);
++  g_context_factory = factory;
++}
++
+ AwBrowserContextStore::AwBrowserContextStore(PrefService* pref_service)
+     : prefs_(*pref_service) {
+   DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
+@@ -144,8 +153,11 @@ AwBrowserContext* AwBrowserContextStore::Get(const std::string& name,
+           "Android.WebView.AwBrowserContext.NonDefault.Duration.LoadFromDisk",
+           base::ScopedUmaHistogramTimer::ScopedHistogramTiming::kShortTimes);
+     }
+-    entry->instance =
+-        std::make_unique<AwBrowserContext>(name, entry->path, is_default);
++    entry->instance = g_context_factory
++                          ? g_context_factory(name, entry->path, is_default)
++                          : std::make_unique<AwBrowserContext>(
++                                name, entry->path, is_default);
++    CHECK(entry->instance);
+ 
+     if (!is_default || base::FeatureList::IsEnabled(
+                            features::kCreateSpareRendererForDefaultProfile)) {
+diff --git a/android_webview/browser/aw_browser_context_store.h b/android_webview/browser/aw_browser_context_store.h
+index 707854d670..549d30a3dd 100644
+--- a/android_webview/browser/aw_browser_context_store.h
++++ b/android_webview/browser/aw_browser_context_store.h
+@@ -48,6 +48,15 @@ class AwBrowserContext;
+ // Lifetime: Singleton
+ class AwBrowserContextStore final {
+  public:
++  // Optional native embedder factory, installed once before store creation.
++  // The store retains ownership of every returned context. The factory must
++  // preserve AwBrowserContext's name/path/default-profile constructor contract.
++  using ContextFactory = std::unique_ptr<AwBrowserContext> (*)(
++      const std::string& name,
++      const base::FilePath& relative_path,
++      bool is_default);
++  static void SetContextFactoryForEmbedder(ContextFactory factory);
++
+   static constexpr char kDefaultContextName[] = "Default";
+   static constexpr char kDefaultContextPath[] = "Default";
+ 
+-- 
+2.47.3
+

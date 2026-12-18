@@ -801,8 +801,14 @@ v8::MaybeLocal<v8::Context> GetTargetContext(v8::Isolate* isolate,
           isolate, "Isolated worlds are not supported in preload realms.")));
       return maybe_target_context;
     }
+#if BUILDFLAG(IS_ANDROID)
+    isolate->ThrowException(v8::Exception::Error(gin::StringToV8(
+        isolate, "Service-worker preload realms are not supported on Android")));
+    return maybe_target_context;
+#else
     maybe_target_context =
         electron::preload_realm::GetInitiatorContext(source_context);
+#endif
   } else {
     NOTREACHED();
   }

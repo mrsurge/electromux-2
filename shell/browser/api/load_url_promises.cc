@@ -107,12 +107,16 @@ void LoadURLPromises::DidNavigateInPage() {
   Settle(std::move(settle));
 }
 
-void LoadURLPromises::DidStopLoading() {
+void LoadURLPromises::DidStopLoading(bool abort_unstarted) {
   // By now did-finish-load or did-fail-load has normally settled it; loading
   // can stop with neither (e.g. a URL with a scheme nothing handles).
   PendingList settle;
   for (auto it = pending_.begin(); it != pending_.end();) {
     Pending& p = **it;
+    if (!p.navigation_started && !abort_unstarted) {
+      ++it;
+      continue;
+    }
     if (!p.error)
       p.error = LoadError{kErrFailed, "ERR_FAILED", p.url};
     it = Take(it, false, &settle);

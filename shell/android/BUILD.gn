@@ -1,0 +1,812 @@
+# Copyright (c) 2026 Electromux contributors. Use of this source code is
+# governed by the MIT license in Electron's root LICENSE file.
+import("//android_webview/variables.gni")
+import("//build/config/android/rules.gni")
+import("//build/util/process_version.gni")
+import("//build/config/locales.gni")
+import("//tools/grit/repack.gni")
+import("//electron/buildflags/buildflags.gni")
+import("//third_party/jni_zero/jni_zero.gni")
+import("node_runtime.gni")
+
+assert(is_android && target_cpu == "arm64")
+
+android_resources("resources") {
+  sources = [
+    "res/anim/dialog_fade_in.xml",
+    "res/anim/dialog_fade_out.xml",
+    "res/anim/dialog_pop_down.xml",
+    "res/anim/dialog_pop_up.xml",
+    "res/drawable/ic_electromux_notification.xml",
+    "res/drawable/ic_picker_navigate.xml",
+    "res/drawable/ic_picker_codicon_file.xml",
+    "res/drawable/ic_picker_codicon_folder.xml",
+    "res/drawable/ic_picker_codicon_file_code.xml",
+    "res/drawable/ic_picker_codicon_json.xml",
+    "res/drawable/ic_picker_codicon_file_media.xml",
+    "res/drawable/ic_picker_codicon_file_zip.xml",
+    "res/drawable/ic_picker_codicon_file_text.xml",
+    "res/drawable/ic_picker_codicon_file_pdf.xml",
+    "res/layout/host_activity.xml",
+    "res/values-night/colors.xml",
+    "res/values-night/themes.xml",
+    "res/values/colors.xml",
+    "res/values/config.xml",
+    "res/values/presentation.xml",
+    "res/values/themes.xml",
+  ]
+}
+
+android_assets("assets") {
+  sources = [
+    "assets/CHROMIUM_DISPATCH_LICENSE",
+    "assets/LEXBOR_LICENSE",
+    "assets/CODICONS_LICENSE",
+    "assets/CODICONS_NOTICE",
+    "assets/ERUDA_LICENSE",
+    "assets/eruda.js",
+    "assets/inspector.html",
+    "assets/inspector-resources.js",
+    "assets/inspector-elements.js",
+    "assets/inspector-plugins.js",
+    "assets/inspector-console.js",
+    "assets/inspector-serializer.js",
+    "assets/mobile-inspector.js",
+    "assets/inspector-preload.cjs",
+    "assets/index.html",
+    "assets/picker_demo.html",
+    "assets/picker_demo_preload.cjs",
+    "assets/presentation_demo_dialog.html",
+    "assets/presentation_demo_main.cjs",
+    "assets/presentation_demo_preload.cjs",
+    "assets/presentation_owner_preload.cjs",
+    "assets/te2_file_picker.js",
+    "assets/window_surface_probe.html",
+    "assets/window_shell_demo.html",
+    "assets/window_shell_preload.cjs",
+  ]
+  deps = [
+    "//android_webview:pak_file_assets",
+    "//gin:v8_snapshot_assets",
+    "//third_party/icu:icu_assets",
+  ]
+  if (electromux_enable_node) {
+    sources += [ "$root_out_dir/electromux_node_launcher" ]
+    deps += [ ":electromux_node_launcher" ]
+  }
+}
+
+# One generator per Java library: each srcjar contains org.jni_zero.GEN_JNI.
+generate_jni("draw_fn_jni") {
+  sources = [
+    "java/org/electromux/host/NestedUiDispatcher.java",
+    "java/org/electromux/host/BrowserContextBridge.java",
+    "java/org/electromux/host/ContextManager.java",
+    "java/org/electromux/host/NodeRuntime.java",
+    "java/org/electromux/host/WindowSurfaceManager.java",
+  ]
+}
+
+android_library("host_java") {
+  sources = [
+    "java/org/electromux/host/NestedUiDispatcher.java",
+    "java/org/electromux/host/AwSurfaceFactory.java",
+    "java/org/electromux/host/BrowserContextBridge.java",
+    "java/org/electromux/host/ChromiumView.java",
+    "java/org/electromux/host/ContextManager.java",
+    "java/org/electromux/host/FallbackTitleBar.java",
+    "java/org/electromux/host/PaneComposition.java",
+    "java/org/electromux/host/NativePageBlur.java",
+    "java/org/electromux/host/WorkspaceTitleBlur.java",
+    "java/org/electromux/host/HostActivity.java",
+    "java/org/electromux/host/HostApplication.java",
+    "java/org/electromux/host/TermuxHostApplication.java",
+    "java/org/electromux/host/HostContentsClient.java",
+    "java/org/electromux/host/HostResourceProvider.java",
+    "java/org/electromux/host/NativeDialogPresenter.java",
+    "java/org/electromux/host/NativeApiDialogs.java",
+    "java/org/electromux/host/DialogGeometry.java",
+    "java/org/electromux/host/NativeStyle.java",
+    "java/org/electromux/host/NativeDecoration.java",
+    "java/org/electromux/host/NativeMenuStyle.java",
+    "java/org/electromux/host/NativePickerStyle.java",
+    "java/org/electromux/host/NativePickerIcons.java",
+    "java/org/electromux/host/NativePickerMetadata.java",
+    "java/org/electromux/host/NativeSelectStyle.java",
+    "java/org/electromux/host/NativeShadow.java",
+    "java/org/electromux/host/NativeTransition.java",
+    "java/org/electromux/host/NativeFilePicker.java",
+    "java/org/electromux/host/DocumentSelection.java",
+    "java/org/electromux/host/HostNotifications.java",
+    "java/org/electromux/host/HostSessionService.java",
+    "java/org/electromux/host/HostPermissions.java",
+    "java/org/electromux/host/NativeMenuBar.java",
+    "java/org/electromux/host/NodeRuntime.java",
+    "java/org/electromux/host/PresentationHints.java",
+    "java/org/electromux/host/SystemBarAppearance.java",
+    "java/org/electromux/host/KeyboardTaskbar.java",
+    "java/org/electromux/host/WindowSurfaceManager.java",
+  ]
+  srcjar_deps = [ ":draw_fn_jni" ]
+  resources_package = "org.electromux.host"
+  deps = [
+    ":resources",
+    "//android_webview:android_webview_java",
+    "//android_webview:android_webview_product_config_java",
+    "//android_webview:common_java",
+    "//base:base_java",
+    "//components/embedder_support/android:util_java",
+    "//content/public/android:content_java",
+    "//third_party/androidx:androidx_core_core_java",
+    "//third_party/jni_zero:jni_zero_java",
+    "//ui/android:ui_java",
+    "//ui/native_theme:os_settings_provider_android_bridge_java",
+    "//url:gurl_java",
+  ]
+}
+
+if (electromux_enable_context_bridge) {
+  # Use pinned Chrome preference names without linking desktop Chrome paths.
+  source_set("session_pref_names") {
+    sources = [
+      "//chrome/common/pref_font_webkit_names.h",
+      "//chrome/common/pref_names.h",
+    ]
+    public_deps = [
+      "//build:branding_buildflags",
+      "//chrome/common:buildflags",
+      "//components/compose:buildflags",
+      "//components/offline_pages/buildflags",
+      "//components/signin/public/base:signin_buildflags",
+      "//content/public/common:buildflags",
+      "//extensions/buildflags",
+      "//pdf:buildflags",
+      "//printing/buildflags",
+      "//rlz/buildflags",
+    ]
+  }
+
+  source_set("session_services") {
+    sources = [
+      "//electron/shell/browser/cookie_change_notifier.cc",
+      "//electron/shell/browser/cookie_change_notifier.h",
+      "//electron/shell/browser/permission_check_handler.cc",
+      "//electron/shell/browser/permission_check_handler.h",
+      "//electron/shell/browser/preload_script.cc",
+      "//electron/shell/browser/preload_script.h",
+      "//electron/shell/browser/session_preferences.cc",
+      "//electron/shell/browser/session_preferences.h",
+      "//electron/shell/browser/session_profile_preferences.cc",
+      "//electron/shell/browser/session_profile_preferences.h",
+      "permission_manager.cc",
+      "permission_manager.h",
+
+      # Reuse Chromium's standalone matcher without enabling extensions.
+      "//extensions/common/url_pattern.cc",
+      "//extensions/common/url_pattern.h",
+      "session_services.cc",
+      "session_services.h",
+    ]
+    include_dirs = [ "//electron" ]
+    deps = [
+      ":session_pref_names",
+      "//android_webview/browser",
+      "//base",
+      "//base:i18n",
+      "//components/prefs",
+      "//content/public/browser",
+      "//content/public/common",
+      "//gin",
+      "//net",
+      "//services/network/public/mojom",
+      "//third_party/abseil-cpp:absl",
+      "//url",
+    ]
+  }
+}
+
+if (electromux_enable_node) {
+  if (electromux_enable_ui_node) {
+    source_set("node_ui_runtime") {
+      public_deps = [ "//electron/build/config:generate_mas_config" ]
+      sources = [
+        "//electron/shell/browser/javascript_environment.cc",
+        "//electron/shell/browser/javascript_environment.h",
+        "//electron/shell/browser/microtasks_runner.cc",
+        "//electron/shell/common/gin_helper/cleaned_up_at_exit.cc",
+        "//electron/shell/common/node_natives_code_cache.cc",
+        "//electron/shell/common/node_natives_code_cache_stub.cc",
+        "//electron/shell/common/node_util.cc",
+        "node_ui_runtime.cc",
+        "node_ui_runtime.h",
+      ]
+      defines = [
+        "NODE_WANT_INTERNALS=1",
+        "ELECTROMUX_ELECTRON_VERSION=\"$override_electron_version\"",
+      ]
+      include_dirs = [
+        "//electron",
+        "$root_gen_dir/electron",
+      ]
+      configs += [
+        "//third_party/electron_node:node_external_config",
+        "//v8:external_startup_data",
+      ]
+      deps = [
+        ":draw_fn_jni",
+        ":node_binding_defines",
+        ":node_cli_bootstrap",
+        ":node_cli_fuses",
+        ":probe_snapshot_checksum",
+        "//base",
+        "//content/public/browser",
+        "//gin",
+        "//third_party/electron_node:libnode",
+      ]
+      if (electromux_enable_context_bridge) {
+        defines += [ "ELECTROMUX_ENABLE_COOKIE_PROBE=1" ]
+        sources += [
+          "devtools.cc",
+          "//electron/shell/browser/api/electron_api_debugger.cc",
+          "//electron/shell/browser/ui/devtools_ui_bundle_data_source.cc",
+          "native_style.cc",
+          "native_style.h",
+          "native_style_runtime.cc",
+          "native_style_runtime.h",
+          "//electron/shell/browser/api/electron_api_app.h",
+          "//electron/shell/browser/api/electron_api_app_android.cc",
+          "//electron/shell/browser/api/electron_api_app_common.cc",
+          "//electron/shell/browser/api/electron_api_base_window.h",
+          "//electron/shell/browser/api/electron_api_base_window_android.cc",
+          "//electron/shell/android/child_view.cc",
+          "//electron/shell/common/color_util.cc",
+          "//electron/shell/android/child_view.h",
+          "//electron/shell/browser/api/electron_api_base_window_android.h",
+          "//electron/shell/browser/api/electron_api_browser_window.h",
+          "//electron/shell/browser/api/electron_api_browser_window_android.cc",
+          "//electron/shell/browser/api/electron_api_browser_window_android.h",
+          "//electron/shell/browser/api/electron_api_cookies.cc",
+          "//electron/shell/browser/api/electron_api_cookies.h",
+          "//electron/shell/browser/api/electron_api_data_pipe_holder.cc",
+          "//electron/shell/browser/api/electron_api_data_pipe_holder.h",
+          "//electron/shell/browser/api/electron_api_event_emitter.cc",
+          "//electron/shell/browser/api/electron_api_notification.cc",
+          "//electron/shell/browser/notifications/notification.cc",
+          "//electron/shell/browser/notifications/notification_presenter.cc",
+          "//electron/shell/android/notification_presenter_android.cc",
+          "//electron/shell/browser/api/electron_api_dialog.cc",
+          "//electron/shell/browser/api/electron_api_screen.cc",
+          "//electron/shell/browser/api/electron_api_native_theme.cc",
+          "//electron/shell/browser/api/electron_api_native_theme.h",
+          "//electron/shell/common/gin_converters/message_box_converter.cc",
+          "//electron/shell/common/gin_converters/context_menu_converter.cc",
+          "//electron/shell/common/gin_converters/menu_source_type_converter.cc",
+          "//electron/shell/common/gin_converters/file_dialog_converter.cc",
+          "//electron/shell/browser/api/electron_api_ipc_dispatch.cc",
+          "//electron/shell/browser/api/electron_api_ipc_dispatch.h",
+          "//electron/shell/browser/api/electron_api_ipc_event.cc",
+          "//electron/shell/browser/api/electron_api_ipc_event.h",
+          "//electron/shell/browser/api/electron_api_menu.cc",
+          "//electron/shell/browser/api/electron_api_menu.h",
+          "//electron/shell/browser/api/electron_api_menu_android.cc",
+          "//electron/shell/browser/api/electron_api_menu_item.cc",
+          "//electron/shell/browser/api/electron_api_menu_item.h",
+          "//electron/shell/browser/api/electron_api_menu_roles.cc",
+          "//electron/shell/browser/api/electron_api_menu_roles.h",
+          "//electron/shell/browser/api/electron_api_menu_template.cc",
+          "//electron/shell/browser/api/electron_api_protocol.cc",
+          "//electron/shell/browser/api/electron_api_protocol.h",
+          "//electron/shell/browser/api/electron_api_protocol_common.cc",
+          "//electron/shell/browser/api/electron_api_session.h",
+          "download_delegate.cc",
+          "//electron/shell/browser/api/electron_api_download_item.cc",
+          "//electron/shell/browser/api/electron_api_downloads.cc",
+          "//electron/shell/browser/api/electron_api_session_android.cc",
+          "//electron/shell/browser/api/electron_api_session_common.cc",
+          "//electron/shell/browser/api/electron_api_web_contents.h",
+          "//electron/shell/browser/api/electron_api_web_contents_android.cc",
+          "//electron/shell/browser/api/electron_api_web_contents_common.cc",
+          "//electron/shell/browser/api/electron_api_web_contents_context_menu.cc",
+          "//electron/shell/browser/api/electron_api_web_contents_dialog.cc",
+          "//electron/shell/browser/api/electron_api_web_contents_frame.cc",
+          "//electron/shell/browser/api/electron_api_web_contents_initialization.cc",
+          "//electron/shell/browser/api/electron_api_web_contents_ipc.cc",
+          "//electron/shell/browser/api/electron_api_web_contents_lookup.cc",
+          "//electron/shell/browser/api/electron_api_web_contents_navigation.cc",
+          "//electron/shell/browser/api/electron_api_web_contents_render_process.cc",
+          "//electron/shell/browser/api/electron_api_web_contents_startup.cc",
+          "//electron/shell/browser/api/electron_api_web_frame_main.cc",
+          "//electron/shell/browser/api/electron_api_web_frame_main.h",
+          "//electron/shell/browser/api/load_url_promises.cc",
+          "//electron/shell/browser/api/message_port.cc",
+          "//electron/shell/browser/api/message_port.h",
+          "//electron/shell/browser/api/ui_event.cc",
+          "//electron/shell/browser/api/web_contents_identity.h",
+          "//electron/shell/browser/app_package.cc",
+          "//electron/shell/browser/browser.h",
+          "//electron/shell/browser/browser_android.cc",
+          "//electron/shell/browser/browser_lifecycle_common.cc",
+          "//electron/shell/browser/electron_api_ipc_handler_impl.cc",
+          "//electron/shell/browser/electron_api_ipc_handler_impl.h",
+          "//electron/shell/browser/native_window.h",
+          "//electron/shell/browser/native_window_android.cc",
+          "//electron/shell/browser/native_window_android.h",
+          "//electron/shell/browser/native_window_lifecycle.cc",
+          "//electron/shell/browser/net/asar/asar_file_validator.cc",
+          "//electron/shell/browser/net/asar/asar_file_validator.h",
+          "//electron/shell/browser/net/asar/asar_url_loader.cc",
+          "//electron/shell/browser/net/asar/asar_url_loader.h",
+          "//electron/shell/browser/net/asar/asar_url_loader_factory.cc",
+          "//electron/shell/browser/net/asar/asar_url_loader_factory.h",
+          "//electron/shell/browser/net/electron_url_loader_factory.cc",
+          "//electron/shell/browser/net/electron_url_loader_factory.h",
+          "//electron/shell/browser/net/node_stream_loader.cc",
+          "//electron/shell/browser/net/node_stream_loader.h",
+          "//electron/shell/browser/net/protocol_source.cc",
+          "//electron/shell/browser/net/protocol_source.h",
+          "//electron/shell/browser/net/resolve_host_function.cc",
+          "//electron/shell/browser/preload_code_cache.cc",
+          "web_request_info.cc",
+          "//electron/shell/browser/api/electron_api_web_request.cc",
+          "//electron/shell/browser/net/proxying_url_loader_factory.cc",
+          "//electron/shell/browser/protocol_registry.cc",
+          "//electron/shell/browser/protocol_registry.h",
+          "//electron/shell/browser/renderer_startup_data.cc",
+          "renderer_process_policy.cc",
+          "//electron/shell/browser/ui/accelerator_util.cc",
+          "//electron/shell/browser/ui/drag_util.cc",
+          "//electron/shell/browser/ui/drag_util.h",
+          "//electron/shell/browser/ui/electron_menu_model.cc",
+          "//electron/shell/browser/window_list.cc",
+          "//electron/shell/browser/window_list.h",
+          "//electron/shell/browser/window_list_observer.h",
+          "//electron/shell/common/api/electron_api_native_image.cc",
+          "//electron/shell/common/api/electron_api_shell.cc",
+          "//electron/shell/common/api/electron_api_command_line.cc",
+          "//electron/shell/common/platform_util_android.cc",
+          "//electron/shell/common/api/electron_api_net.cc",
+          "//electron/shell/common/api/electron_api_url_loader.cc",
+          "//electron/shell/common/api/electron_api_url_loader.h",
+          "//electron/shell/common/api/electron_bindings.cc",
+          "//electron/shell/common/gin_converters/accelerator_converter.cc",
+          "//electron/shell/common/gin_converters/blink_converter.cc",
+          "//electron/shell/common/gin_converters/content_converter.cc",
+          "//electron/shell/common/gin_converters/cloneable_message_converter.cc",
+          "//electron/shell/common/gin_converters/frame_converter.cc",
+          "//electron/shell/common/gin_converters/frame_converter.h",
+          "//electron/shell/common/gin_converters/gfx_converter.cc",
+          "//electron/shell/common/gin_converters/image_converter.cc",
+          "//electron/shell/common/gin_converters/navigation_entry_converter.h",
+          "//electron/shell/common/gin_converters/net_converter.cc",
+          "//electron/shell/common/gin_converters/serialized_value_converter.cc",
+          "//electron/shell/common/gin_converters/value_converter.cc",
+          "//electron/shell/common/gin_helper/cached_string.cc",
+          "//electron/shell/common/gin_helper/callback.cc",
+          "//electron/shell/common/gin_helper/event.cc",
+          "//electron/shell/common/gin_helper/event_emitter_caller.cc",
+          "//electron/shell/common/gin_helper/event_emitter_template.cc",
+          "//electron/shell/common/gin_helper/interned_strings.cc",
+          "//electron/shell/common/gin_helper/locker.cc",
+          "//electron/shell/common/gin_helper/node_entry_scope.cc",
+          "//electron/shell/common/gin_helper/node_event_emitter.cc",
+          "//electron/shell/common/gin_helper/object_builder.cc",
+          "//electron/shell/common/gin_helper/object_template_builder.cc",
+          "//electron/shell/common/gin_helper/reply_channel.cc",
+          "//electron/shell/common/gin_helper/trackable_object.cc",
+          "//electron/shell/common/gin_helper/wrappable.cc",
+          "//electron/shell/common/heap_snapshot.cc",
+          "//electron/shell/common/keyboard_util.cc",
+          "//electron/shell/common/skia_util.cc",
+          "//electron/shell/common/v8_buffer_util.cc",
+          "//electron/shell/common/v8_util.cc",
+          "popup_window.cc",
+          "browser_bootstrap.cc",
+          "browser_bootstrap.h",
+          "cookie_runtime_probe.cc",
+          "cookie_runtime_probe.h",
+          "ipc_bridge.cc",
+          "ipc_bridge.h",
+          "menu_bridge.cc",
+          "dialog_bridge.cc",
+          "dialog_bridge.h",
+          "menu_bridge.h",
+          "permission_runtime_probe.cc",
+          "permission_runtime_probe.h",
+          "web_contents_bridge.cc",
+          "web_contents_bridge.h",
+          "window_lifecycle_probe.cc",
+          "window_surface_bridge.cc",
+          "window_surface_bridge.h",
+          "window_surface_jni.h",
+        ]
+        deps += [
+          "//electron/third_party/lexbor:css",
+          ":session_pref_names",
+          ":session_services",
+          "//android_webview/browser",
+          "//components/prefs",
+          "//components/user_prefs",
+          "//content/public/common",
+          "//content/public/renderer",
+          "//crypto",
+          "//electron/buildflags",
+          "//electron/shell/common:mojo",
+          "//net",
+          "//services/network/public/cpp",
+          "//services/network/public/mojom",
+          "//services/resource_coordinator/public/cpp/memory_instrumentation",
+          "//third_party/abseil-cpp:absl",
+          "//ui/base",
+          "//ui/gfx",
+          "//ui/gfx/codec",
+        ]
+      }
+    }
+  }
+
+  action("probe_snapshot_checksum") {
+    script = "//electron/build/checksum_header.py"
+    inputs = [ "$root_out_dir/snapshot_blob.bin" ]
+    outputs = [ "$root_gen_dir/electron/snapshot_checksum.h" ]
+    args = rebase_path(inputs) + rebase_path(outputs)
+    deps = [ "//v8:run_mksnapshot_default" ]
+  }
+
+  # Compile the genuine binding as the service boundary is ported. It is not
+  # linked into the APK until the UI-thread Electron environment is available.
+  source_set("session_bindings_compile_probe") {
+    sources = [
+      "//electron/shell/browser/api/electron_api_cookies.cc",
+      "//electron/shell/browser/api/electron_api_cookies.h",
+      "//electron/shell/browser/cookie_change_notifier.h",
+      "//electron/shell/browser/javascript_environment.cc",
+      "//electron/shell/browser/javascript_environment.h",
+    ]
+    defines = [ "NODE_WANT_INTERNALS=1" ]
+    configs += [
+      "//third_party/electron_node:node_external_config",
+      "//v8:external_startup_data",
+    ]
+    include_dirs = [ "//electron" ]
+    deps = [
+      ":node_binding_defines",
+      ":probe_snapshot_checksum",
+      "//base",
+      "//content/public/browser",
+      "//gin",
+      "//net",
+      "//services/network/public/mojom",
+      "//third_party/electron_node:libnode",
+    ]
+  }
+
+  process_version("node_cli_version") {
+    template_file = "node_cli_version.h.in"
+    sources = [ "//chrome/VERSION" ]
+    output = "$target_gen_dir/node_cli_version.h"
+  }
+
+  action("node_binding_defines") {
+    script = "//electron/build/generate_node_defines.py"
+    inputs = [
+      "//third_party/electron_node/src/tracing/trace_event_common.h",
+      "//third_party/electron_node/src/tracing/trace_event.h",
+      "//third_party/electron_node/src/util.h",
+    ]
+    outputs = [
+      "$root_gen_dir/electron/push_and_undef_node_defines.h",
+      "$root_gen_dir/electron/pop_node_defines.h",
+    ]
+    args = [ rebase_path("$root_gen_dir/electron") ] + rebase_path(inputs)
+  }
+
+  source_set("node_cli_bootstrap") {
+    sources = [
+      "//electron/shell/common/api/electron_api_asar.cc",
+      "//electron/shell/common/api/electron_api_v8_util.cc",
+      "//electron/shell/common/api/features.cc",
+      "//electron/shell/common/asar/archive.cc",
+      "//electron/shell/common/asar/asar_util.cc",
+      "//electron/shell/common/asar/scoped_temporary_file.cc",
+      "//electron/shell/common/gin_helper/destroyable.cc",
+      "//electron/shell/common/gin_helper/error_thrower.cc",
+      "//electron/shell/common/gin_helper/function_template.cc",
+      "//electron/shell/common/gin_helper/promise.cc",
+      "//electron/shell/common/process_util.cc",
+      "node_cli_bootstrap.cc",
+      "node_cli_bootstrap.h",
+    ]
+    defines = [
+      "NODE_WANT_INTERNALS=1",
+      "ELECTROMUX_ELECTRON_VERSION=\"$override_electron_version\"",
+    ]
+    configs += [ "//third_party/electron_node:node_external_config" ]
+    include_dirs = [ "//electron" ]
+    deps = [
+      ":node_binding_defines",
+      ":node_cli_fuses",
+      ":node_cli_version",
+      "//base",
+      "//content/public/browser",
+      "//crypto",
+      "//electron/buildflags",
+      "//gin",
+      "//net",
+      "//printing/buildflags",
+      "//third_party/electron_node:libnode",
+      "//url",
+    ]
+  }
+
+  executable("electromux_node_launcher") {
+    sources = [ "node_launcher.c" ]
+    libs = [ "dl" ]
+  }
+
+  action("node_cli_fuses") {
+    script = "//electron/build/fuses/build.py"
+    inputs = [ "//electron/build/fuses/fuses.json5" ]
+    outputs = [
+      "$root_gen_dir/electron/fuses.h",
+      "$root_gen_dir/electron/fuses.cc",
+    ]
+    args = rebase_path(outputs)
+  }
+
+  config("node_api_linker") {
+    # The opt-in host profile selects LLD so Android can resolve C Node-API.
+    ldflags = [ "-Wl,-z,global" ]
+  }
+}
+
+if (electromux_enable_node && electromux_enable_ui_node &&
+    electromux_enable_context_bridge) {
+  source_set("host_renderer_client") {
+    defines = [
+      "NODE_WANT_INTERNALS=1",
+      "INSIDE_BLINK",
+      "ELECTROMUX_ELECTRON_VERSION=\"$override_electron_version\"",
+    ]
+    configs += [ "//third_party/electron_node:node_external_config" ]
+    sources = [
+      "//electron/shell/renderer/api/context_bridge/object_cache.cc",
+      "//electron/shell/renderer/api/electron_api_context_bridge.cc",
+      "//electron/shell/renderer/api/electron_api_ipc_renderer.cc",
+      "//electron/shell/renderer/electron_api_service_impl.cc",
+      "//electron/shell/renderer/electron_api_service_impl.h",
+      "//electron/shell/renderer/electron_ipc_native.cc",
+      "//electron/shell/renderer/electron_render_frame_observer.cc",
+      "//electron/shell/renderer/electron_sandboxed_renderer_client.cc",
+      "//electron/shell/renderer/electron_renderer_client.cc",
+      "//electron/shell/renderer/web_worker_observer.cc",
+      "//electron/shell/renderer/api/electron_api_web_frame.cc",
+      "//electron/shell/renderer/api/electron_api_web_utils.cc",
+      "//electron/shell/common/node_bindings.cc",
+      "//electron/shell/common/api/electron_api_environment.cc",
+      "//electron/shell/common/api/electron_api_events.cc",
+      "//electron/shell/common/node_bindings_linux.cc",
+      "//electron/shell/common/electron_command_line.cc",
+      "//electron/shell/common/crash_keys.cc",
+      "//electron/shell/common/v8_oom_diagnostics.cc",
+      "//electron/shell/renderer/inserted_css.cc",
+      "//electron/shell/renderer/preload_environment.cc",
+      "//electron/shell/renderer/preload_utils.cc",
+      "//electron/shell/renderer/render_frame_util.cc",
+      "//electron/shell/renderer/renderer_client_base.cc",
+      "//electron/shell/renderer/window_setup.cc",
+      "renderer_bindings.cc",
+      "renderer_entry_point.cc",
+    ]
+    include_dirs = [
+      "//electron",
+      "$root_gen_dir/electron",
+    ]
+    if (electromux_enable_renderer_probe) {
+      defines += [ "ELECTROMUX_ENABLE_RENDERER_PROBE=1" ]
+    }
+    deps = [
+      ":node_cli_fuses",
+      ":node_ui_runtime",
+      "//android_webview",
+      "//android_webview/renderer",
+      "//base",
+      "//base:jni_onload",
+      "//chrome/common:version_header",
+      "//components/network_hints/renderer",
+      "//content/common:buildflags",
+      "//content/public/app",
+      "//content/public/common",
+      "//content/public/renderer",
+      "//electron/buildflags",
+      "//electron/shell/common:mojo",
+      "//electron/shell/common:web_contents_utility",
+      "//gin",
+      "//net:net_resources",
+      "//printing/buildflags",
+      "//third_party/blink/public:blink",
+      "//third_party/electron_node:libnode",
+      "//third_party/widevine/cdm:buildflags",
+      "//ui/base",
+      "//v8:v8_headers",
+    ]
+  }
+}
+
+shared_library_with_jni("libelectromux") {
+  # Optimize the final runtime when the build profile enables ThinLTO.
+  configs -= [ "//build/config/compiler:thinlto_optimize_default" ]
+  configs += [ "//build/config/compiler:thinlto_optimize_max" ]
+  # Match the production WebView library: omit bindings for Java not packaged
+  # here.
+  include_dirs = [ "//electron" ]
+  remove_uncalled_jni = true
+  sources = [
+    "browser_context_bridge.cc",
+    "draw_fn/allocator.cc",
+    "draw_fn/allocator.h",
+    "draw_fn/context_manager.cc",
+    "draw_fn/context_manager.h",
+    "draw_fn/fake_hwui_gl_context.cc",
+    "draw_fn/fake_hwui_gl_context.h",
+    "draw_fn/overlays_manager.cc",
+    "draw_fn/overlays_manager.h",
+    "node_runtime.cc",
+    "nested_message_pump.cc",
+    "nested_message_pump.h",
+    "window_surface_jni.cc",
+  ]
+  deps = [
+    ":draw_fn_jni",
+    "//android_webview",
+    "//android_webview/browser",
+    "//android_webview/browser/gfx",
+    "//android_webview/public",
+    "//base",
+    "//content/public/browser",
+    "//gpu/vulkan",
+    "//gpu/vulkan/init",
+    "//ui/gl",
+  ]
+  ldflags = [ "-Wl,-shared,-Bsymbolic" ]
+  if (electromux_enable_node && electromux_enable_ui_node &&
+      electromux_enable_context_bridge) {
+    deps += [ ":host_renderer_client" ]
+  } else {
+    deps += [ "//android_webview/lib:webview_entry_point" ]
+  }
+  if (electromux_enable_context_bridge) {
+    defines = [ "ELECTROMUX_ENABLE_CONTEXT_BRIDGE=1" ]
+    deps += [ ":session_services" ]
+  }
+  libs = [ "android" ]
+  configs -= [ "//build/config/android:hide_all_but_jni_onload" ]
+  if (electromux_enable_node) {
+    sources += [
+                 "//electron/shell/common/node_cli_flags.h",
+                 "node_cli.cc",
+               ] + get_target_outputs(":node_cli_fuses")
+    if (!defined(defines)) {
+      defines = []
+    }
+    defines += [ "ELECTROMUX_ENABLE_NODE=1" ]
+    if (electromux_enable_ui_node) {
+      defines += [ "ELECTROMUX_ENABLE_UI_NODE=1" ]
+      if (electromux_enable_context_bridge) {
+        defines += [ "ELECTROMUX_ENABLE_BORROWED_WEB_CONTENTS=1" ]
+      }
+      deps += [ ":node_ui_runtime" ]
+    }
+    configs += [
+      "//v8:external_startup_data",
+      ":node_api_linker",
+    ]
+    deps += [
+      ":node_cli_bootstrap",
+      ":node_cli_fuses",
+      "//gin",
+      "//third_party/electron_node:libnode",
+      "//third_party/electron_node:node_snapshot_stub",
+      "//third_party/zstd:compress",
+    ]
+
+    # Make C Node-API resolvable by dlopen'ed addons in the app linker
+    # namespace.
+    inputs = [ "node_runtime_exports.lst" ]
+    ldflags += [ "-Wl,--version-script=" +
+                 rebase_path("node_runtime_exports.lst", root_build_dir) ]
+  } else {
+    configs += [ "//build/config/android:hide_all_but_jni" ]
+  }
+  java_targets = [ ":electromux_apk" ]
+}
+
+# WebView's locale packs omit desktop UI strings used by Chromium's standard
+# accelerator labels. Merge upstream ui_strings into host-owned locale assets.
+repack_locales("host_repack_locales") {
+  input_locales = platform_pak_locales
+  output_locales = platform_pak_locales
+  source_patterns = [
+    "$root_out_dir/android_webview/locales/",
+    "$root_gen_dir/ui/strings/ui_strings_",
+  ]
+  deps = [ "//android_webview:repack_locales", "//ui/strings:ui_strings" ]
+  output_dir = "$target_gen_dir/host_locales"
+}
+android_assets("host_locale_pak_assets") {
+  disable_compression = true
+  renaming_sources = []
+  renaming_destinations = []
+  foreach(locale, platform_pak_locales) {
+    foreach(gender_suffix, gender_suffixes) {
+      renaming_sources += [ "$target_gen_dir/host_locales/${locale}${gender_suffix}.pak" ]
+      renaming_destinations += [ "stored-locales/${locale}${gender_suffix}.pak" ]
+    }
+  }
+  treat_as_locale_paks = true
+  deps = [ ":host_repack_locales" ]
+}
+
+copy("copy_devtools_frontend") {
+  deps = [ "//content/browser/devtools:devtools_resources" ]
+  sources = [ "$root_gen_dir/content/browser/devtools/devtools_resources.pak" ]
+  outputs = [ "$target_gen_dir/electromux_devtools.pak" ]
+}
+
+android_assets("devtools_frontend_assets") {
+  deps = [ ":copy_devtools_frontend" ]
+  sources = [ "$target_gen_dir/electromux_devtools.pak" ]
+  disable_compression = true
+}
+
+android_apk("electromux_apk") {
+  apk_name = "Electromux"
+  android_manifest = "AndroidManifest.xml"
+  deps = [
+    ":assets",
+    ":devtools_frontend_assets",
+    ":host_java",
+    "//android_webview:android_webview_product_config_java",
+    ":host_locale_pak_assets",
+    "//content/public/android:content_java",
+  ]
+  product_config_java_packages = [ webview_product_config_java_package ]
+  shared_libraries = [ ":libelectromux" ]
+  srcjar_deps = [ ":libelectromux__jni_registration" ]
+}
+
+# Separate identity: never changes the standalone host's signing or installed
+# UID. Re-sign this APK outside GN with a key matching the installed Termux
+# certificate.
+foreach(compressed, [ false, true ]) {
+  if (compressed) {
+    apk_target = "electromux_termux_compressed_apk"
+  } else {
+    apk_target = "electromux_termux_apk"
+  }
+  android_apk(apk_target) {
+    if (compressed) {
+      apk_name = "ElectromuxTermuxCompressed"
+      library_always_compress = [ "libelectromux.so" ]
+      # Install-time extraction is required for a deflated native library.
+      manifest = read_file("AndroidManifest-termux.xml", "string")
+      android_manifest = "$target_gen_dir/AndroidManifest-termux-compressed.xml"
+      write_file(android_manifest,
+                 string_replace(manifest,
+                                "<application ",
+                                "<application android:extractNativeLibs=\"true\" "))
+    } else {
+      apk_name = "ElectromuxTermux"
+      android_manifest = "AndroidManifest-termux.xml"
+    }
+    deps = [
+      ":assets",
+      ":host_java",
+      "//android_webview:android_webview_product_config_java",
+      ":host_locale_pak_assets",
+      "//content/public/android:content_java",
+    ]
+    product_config_java_packages = [ webview_product_config_java_package ]
+    shared_libraries = [ ":libelectromux" ]
+    srcjar_deps = [ ":libelectromux__jni_registration" ]
+  }
+}

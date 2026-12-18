@@ -10,13 +10,20 @@
 
 #include "base/memory/ref_counted_memory.h"
 #include "content/public/renderer/render_frame.h"
+#if !BUILDFLAG(IS_ANDROID)
 #include "net/base/module/net_module.h"
+#endif
+#if !BUILDFLAG(IS_ANDROID)
 #include "net/grit/net_resources.h"
+#endif
 #include "services/service_manager/public/cpp/interface_provider.h"
 #include "shell/common/web_contents_utility.mojom.h"
 #include "shell/common/world_ids.h"
 #include "shell/renderer/renderer_client_base.h"
 #include "shell/renderer/window_setup.h"
+#if BUILDFLAG(IS_ANDROID)
+#include "shell/renderer/electron_api_service_impl.h"
+#endif
 #include "third_party/blink/public/common/associated_interfaces/associated_interface_provider.h"
 #include "third_party/blink/public/common/web_preferences/web_preferences.h"
 #include "third_party/blink/public/platform/scheduler/web_agent_group_scheduler.h"
@@ -32,6 +39,7 @@ namespace electron {
 
 namespace {
 
+#if !BUILDFLAG(IS_ANDROID)
 scoped_refptr<base::RefCountedMemory> NetResourceProvider(int key) {
   if (key == IDR_DIR_HEADER_HTML) {
     return ui::ResourceBundle::GetSharedInstance().LoadDataResourceBytes(
@@ -39,6 +47,8 @@ scoped_refptr<base::RefCountedMemory> NetResourceProvider(int key) {
   }
   return nullptr;
 }
+
+#endif
 
 [[nodiscard]] constexpr bool is_main_world(int world_id) {
   return world_id == WorldIDs::MAIN_WORLD_ID;
@@ -58,7 +68,9 @@ ElectronRenderFrameObserver::ElectronRenderFrameObserver(
       render_frame_(frame),
       renderer_client_(renderer_client) {
   // Initialise resource for directory listing.
+#if !BUILDFLAG(IS_ANDROID)
   net::NetModule::SetResourceProvider(NetResourceProvider);
+#endif
 }
 
 ElectronRenderFrameObserver::~ElectronRenderFrameObserver() = default;
@@ -138,7 +150,11 @@ void ElectronRenderFrameObserver::DidInstallConditionalFeatures(
     // further loadings.
     // Please check http://crbug.com/1215096 for updates which may help remove
     // this hack.
+#if BUILDFLAG(IS_ANDROID)
+    GURL url(web_frame->GetDocument().Url().GetString().Utf8());
+#else
     GURL url = web_frame->GetDocument().Url();
+#endif
     if (!url.IsAboutBlank()) {
       has_delayed_node_initialization_ = true;
       return;
@@ -152,7 +168,15 @@ void ElectronRenderFrameObserver::DidInstallConditionalFeatures(
   v8::Isolate* const isolate = v8::Isolate::GetCurrent();
   if ((is_main_world(world_id) || is_isolated_world(world_id)) &&
       renderer_client_->ShouldLoadPreload(isolate, context, render_frame_)) {
+#if BUILDFLAG(IS_ANDROID)
+    // AW also creates observers for raw reference views. Only managed Electron
+    // documents receive browser-provided startup data, even without a preload.
+    auto* service = ElectronApiServiceImpl::Get(render_frame_);
+    if (service && service->startup_data())
+      SetUpWindow(render_frame_, context);
+#else
     SetUpWindow(render_frame_, context);
+#endif
   }
   if (ShouldNotifyClient(world_id))
     renderer_client_->DidCreateScriptContext(isolate, context, render_frame_);
@@ -193,6 +217,7 @@ void ElectronRenderFrameObserver::OnDestruct() {
 
 void ElectronRenderFrameObserver::DidMeaningfulLayout(
     blink::WebMeaningfulLayout layout_type) {
+#if !BUILDFLAG(IS_ANDROID)
   if (layout_type == blink::WebMeaningfulLayout::kVisuallyNonEmpty) {
     mojo::AssociatedRemote<mojom::ElectronWebContentsUtility>
         web_contents_utility_remote;
@@ -200,6 +225,7 @@ void ElectronRenderFrameObserver::DidMeaningfulLayout(
         &web_contents_utility_remote);
     web_contents_utility_remote->OnFirstNonEmptyLayout();
   }
+#endif
 }
 
 void ElectronRenderFrameObserver::CreateIsolatedWorldContext() {
@@ -234,7 +260,13 @@ bool ElectronRenderFrameObserver::ShouldNotifyClient(int world_id) const {
   // the browser's preload startup data (see MaybeSendRendererStartupData), so
   // they are left without preload scripts and Node.js integration.
   if (prefs.node_integration_in_sub_frames && !render_frame_->IsMainFrame() &&
-      GURL{render_frame_->GetWebFrame()->GetDocument().Url()}.IsAboutBlank())
+      GURL{
+#if BUILDFLAG(IS_ANDROID)
+        render_frame_->GetWebFrame()->GetDocument().Url().GetString().Utf8()
+#else
+        render_frame_->GetWebFrame()->GetDocument().Url()
+#endif
+      }.IsAboutBlank())
     return false;
 
   if (prefs.context_isolation &&

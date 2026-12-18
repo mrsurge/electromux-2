@@ -1,0 +1,11 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'">
+<title>Electron window/IPC acceptance</title>
+<style>body{font:18px system-ui;padding:24px}button{font:inherit;padding:12px}</style>
+<h1>Separate browser window</h1>
+<p>The dialog has its own BrowserWindow and WebContents.</p>
+<button id="browser-dialog">Tap for browser dialog</button>
+<p id="result" aria-live="polite">Not opened.</p>
+<script src="owner.js"></script>

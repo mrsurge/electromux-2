@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no">
+<title>Electromux</title>
+<style>
+:root {color-scheme:light dark}
+body {background:Canvas;color:CanvasText;font:16px/1.45 system-ui;margin:0;padding:1rem}
+button,input,select {font:inherit}
+section {margin-block:1.8rem}
+.actions,.options {display:flex;align-items:center;flex-wrap:wrap;gap:.5rem}
+[id$="-result"],#ipc-status {overflow-wrap:anywhere;white-space:pre-wrap}
+:empty:is(output,pre,p) {display:none}
+</style>
+<header class="page-heading"><h1>Electromux</h1></header>
+<section>
+<h2>Windows</h2>
+<div class="actions"><button id="second-window">Full-size window</button><button id="floating-window">Floating window</button></div>
+<p class="options"><label><input id="title-bar-visible" type="checkbox" checked> Title bar</label>
+<label><input id="menu-bar-visible" type="checkbox" checked> Menu bar</label></p>
+<p id="second-window-result" aria-live="polite"></p>
+</section>
+<section>
+<h2>Dialogs</h2>
+<div class="actions"><button id="native-dialog">Message box</button><button id="browser-alert">Alert</button><button id="browser-confirm">Confirm</button></div>
+<p id="dialog-result" aria-live="polite"></p><p id="browser-dialog-result" aria-live="polite"></p>
+<h3>Window presentations</h3>
+<div class="actions">
+<button id="presentation-bottom" data-presentation="bottom">Bottom sheet with input</button>
+<button id="presentation-raised" data-presentation="raised">Raised sheet</button>
+<button id="presentation-centered" data-presentation="centered">Draggable modal</button>
+<button id="presentation-fade-entry" data-presentation="fade-entry">Fade in</button>
+<button id="presentation-instant" data-presentation="instant">Instant modal</button>
+<button id="presentation-system" data-presentation="system">System animation</button>
+<button id="blur-modal" data-presentation="blur">Modal backdrop</button>
+<button id="dismiss-dialog" disabled>Dismiss from parent</button></div>
+<p id="dismiss-policy" aria-live="polite"></p><p id="presentation-result" aria-live="polite"></p>
+</section>
+<section><h2>Files</h2>
+<div class="actions"><button id="standard-picker" disabled>Open file</button><button id="multiple-picker">Open multiple</button>
+<button id="directory-picker" disabled>Choose folder</button><button id="save-picker">Save file</button>
+<button id="fs-picker" disabled>TE2 file picker</button><button id="android-picker" disabled>Android documents (import copy)</button><button id="document-read" disabled>Open Android document and read twice</button><button id="document-multi-read" disabled>Open multiple Android documents</button><button id="document-save" disabled>Save sample with Android documents</button></div>
+<details><summary>Browser file inputs</summary><p><label>Single file <input id="browser-file-single" type="file"></label></p>
+<p><label>Multiple files <input id="browser-file-multiple" type="file" multiple></label></p>
+<p><label>Text or JSON <input id="browser-file-filtered" type="file" accept="text/plain,.json" multiple></label></p></details>
+<pre id="browser-file-result" aria-live="polite"></pre></section>
+<section id="browser-fallbacks"><h2>Menus and selections</h2><p><label>Single selection<br><select id="browser-single">
+  <option value="alpha" selected>Alpha</option>
+  <option value="blocked" disabled>Disabled option</option>
+  <optgroup label="Available options"><option value="beta">Beta</option><option value="gamma">Gamma</option><option value="unicode">Unicode · café 日本語</option></optgroup>
+  <optgroup label="Disabled group" disabled><option value="unavailable">Unavailable group option</option></optgroup>
+</select></label></p>
+<p><label>Multiple selection<br><select id="browser-multiple" multiple size="1">
+  <option value="alpha" selected>Alpha</option>
+  <option value="blocked" disabled>Disabled option</option>
+  <optgroup label="Available options"><option value="beta">Beta</option><option value="gamma" selected>Gamma</option><option value="unicode">Unicode · café 日本語</option></optgroup>
+  <optgroup label="Disabled group" disabled><option value="unavailable">Unavailable group option</option></optgroup>
+</select></label></p>
+
+<p id="browser-select-result" aria-live="polite"></p>
+<div class="actions"><button id="context-menu-open">Context menu</button><button id="context-menu-close">Close menu</button></div>
+<p id="context-menu-target" tabindex="0">Long-press here to open the context menu.</p>
+<a id="context-menu-link" href="https://example.com/">Link context menu</a>
+<p id="context-menu-result" aria-live="polite"></p></section>
+<section id="page-scale-demo"><h2>Page controls</h2>
+<div class="actions"><button data-page-scale="-2">69%</button><button data-page-scale="0">100%</button>
+<button data-page-scale="2">144%</button><button id="pinch-lock" aria-pressed="true">Pinch zoom: locked</button></div>
+<p id="page-scale-result" aria-live="polite"></p><p><label>Text input <input placeholder="Type here"></label></p>
+<div class="actions"><button id="tap">Tap to count</button><output id="count">0</output></div></section>
+<section id="background-session"><h2>Background session</h2>
+<div class="actions"><button id="session-toggle" disabled>Start session</button>
+<label><input id="session-awake" type="checkbox" disabled> Keep CPU awake</label></div>
+<p id="session-result" aria-live="polite"></p></section>
+<section id="vibration-demo"><h2>Vibration</h2><div class="actions"><button id="vibrate-pulse">Pulse</button><button id="vibrate-pattern">Pattern</button><button id="vibrate-stop">Stop</button></div>
+<p id="vibration-result" aria-live="polite"></p></section>
+<script>
+{
+  const button = document.getElementById('pinch-lock');
+  const viewport = document.querySelector('meta[name="viewport"]');
+  const update = locked => {
+    viewport.content = 'width=device-width, initial-scale=1' +
+      (locked ? ', minimum-scale=1, maximum-scale=1, user-scalable=no' : '');
+    document.documentElement.style.touchAction = locked ? 'pan-x pan-y' : 'auto';
+    button.setAttribute('aria-pressed', String(locked));
+    button.textContent = 'Pinch zoom: ' + (locked ? 'locked' : 'unlocked');
+  };
+  button.onclick = () => update(button.getAttribute('aria-pressed') !== 'true');
+  update(true);
+}
+
+
+for (const id of ['second-window','floating-window']) document.getElementById(id).onclick = async () => {
+  const output = document.getElementById('second-window-result');
+  try {
+    const result = await presentationOwner.openSecondWindow(id === 'floating-window');
+    output.textContent = (result.reused ? 'Focused' : 'Opened') + ' window ' + result.windowId + ' through Electron IPC.';
+  } catch (error) { output.textContent = error.message; }
+};
+
+
+for (const button of document.querySelectorAll('[data-page-scale]')) {
+  button.addEventListener('click', async () => {
+    const output = document.getElementById('page-scale-result');
+    try {
+      if (!window.presentationOwner) throw new Error('Scaling requires the managed Electron demo.');
+      const result = await presentationOwner.setPageScale(Number(button.dataset.pageScale));
+      output.textContent = 'Page size: ' + result.percent + '%';
+    } catch (error) { output.textContent = error.message; }
+  });
+}
+
+
+for (const [id, pattern, label] of [
+  ['vibrate-pulse', 200, '200 ms pulse'],
+  ['vibrate-pattern', [300, 200, 300, 200, 700], 'three-pulse pattern'],
+  ['vibrate-stop', 0, 'stop']
+]) {
+  document.getElementById(id).addEventListener('click', () => {
+    const output = document.getElementById('vibration-result');
+    if (typeof navigator.vibrate !== 'function') {
+      output.textContent = 'Vibration API is unavailable in this browser.';
+      return;
+    }
+    const accepted = navigator.vibrate(pattern);
+    output.textContent = label + ': ' + (accepted
+      ? 'request accepted' + (pattern === 0 ? '.' : '; confirm vibration on the device.')
+      : 'request blocked.');
+  });
+}
+
+
+for (const input of document.querySelectorAll('input[type=file]')) {
+  input.addEventListener('cancel', () => document.querySelector('#browser-file-result').textContent = input.id + ': canceled');
+  input.addEventListener('change', async () => {
+    try {
+      const files = await Promise.all([...input.files].map(async file => ({name:file.name,type:file.type,size:file.size,
+        sampleHex:[...new Uint8Array(await file.slice(0,32).arrayBuffer())].map(b=>b.toString(16).padStart(2,'0')).join('')})));
+      document.querySelector('#browser-file-result').textContent = JSON.stringify({input:input.id,files}, null, 2);
+    } catch(error) { document.querySelector('#browser-file-result').textContent = String(error); }
+  });
+}
+
+
+let count=0; document.querySelector('#tap').onclick=()=>{
+  document.querySelector('#count').textContent=++count;
+};
+const backgroundExamples = new Set(['raised','fade-entry','system']);
+function showDismissPolicy(name) {
+  const eligible = backgroundExamples.has(name);
+  document.querySelector('#dismiss-dialog').disabled = !eligible;
+  document.querySelector('#dismiss-policy').textContent = !name
+    ? 'No dialog open. Choose a Background dismiss example to enable the IPC button.'
+    : eligible
+      ? 'Background unlocked: tap the counter, the page, or Dismiss dialog over IPC to close this dialog.'
+      : name === 'bottom'
+        ? 'First popup: background dismissal is OFF. Use its X, OK or Cancel.'
+        : 'MODAL LOCKOUT: background taps are blocked. Close with the dialog’s X, OK or Cancel to unlock the page.';
+}
+const result = value => document.querySelector('#presentation-result').textContent=JSON.stringify(value);
+if (window.presentationOwner) {
+  const sessionToggle = document.querySelector('#session-toggle');
+  const sessionAwake = document.querySelector('#session-awake');
+  const sessionResult = document.querySelector('#session-result');
+  let sessionActive = false;
+  function renderSession(state) {
+    sessionActive = state.active;
+    sessionToggle.disabled = false;
+    sessionToggle.textContent = state.active ? 'Stop session' : 'Start session';
+    sessionAwake.checked = state.awake;
+    sessionAwake.disabled = !state.active;
+    sessionResult.textContent = state.active ? 'Session active' : 'Session stopped';
+  }
+  async function sessionAction(action) {
+    sessionToggle.disabled = true;
+    sessionAwake.disabled = true;
+    try { renderSession(await presentationOwner.session(action, sessionAwake.checked)); }
+    catch (error) {
+      renderSession(await presentationOwner.session('inspect'));
+      sessionResult.textContent = error.message;
+    }
+  }
+  sessionToggle.onclick = () => sessionAction(sessionActive ? 'stop' : 'start');
+  sessionAwake.onchange = () => sessionAction('awake');
+  sessionAction('inspect');
+  const contextOutput=document.querySelector('#context-menu-result');
+  async function openContextMenu(point) {
+    try { contextOutput.textContent=JSON.stringify(await presentationOwner.contextMenu(point)); }
+    catch(error) { contextOutput.textContent=JSON.stringify({error:error.message}); }
+  }
+  document.querySelector('#context-menu-open').onclick=event=>{
+    const rect=event.currentTarget.getBoundingClientRect();
+    openContextMenu({x:Math.round(rect.left),y:Math.round(rect.bottom)});
+  };
+  document.querySelector('#context-menu-close').onclick=()=>presentationOwner.closeContextMenu();
+  async function browserDialog(kind) {
+    const output=document.querySelector('#browser-dialog-result');
+    try {
+      const accepted=kind==='confirm'
+        ? confirm('Native browser confirmation · café 日本語')
+        : (alert('Native browser alert · café 日本語'),true);
+      output.textContent=JSON.stringify(await presentationOwner.browserDialogResult({kind,accepted}));
+    } catch(error) { output.textContent=JSON.stringify({error:error.message}); }
+  }
+  document.querySelector('#browser-alert').onclick=()=>browserDialog('alert');
+  document.querySelector('#browser-confirm').onclick=()=>browserDialog('confirm');
+  for (const [id,kind] of [['browser-single','single'],['browser-multiple','multiple']]) {
+    const select=document.getElementById(id);
+    for (const eventName of ['input','change']) select.addEventListener(eventName,async()=>{
+      const values=Array.from(select.selectedOptions,option=>option.value);
+      try {
+        const acknowledged=await presentationOwner.browserSelection({kind,event:eventName,values});
+        document.querySelector('#browser-select-result').textContent=JSON.stringify(acknowledged);
+      } catch(error) {
+        document.querySelector('#browser-select-result').textContent=JSON.stringify({error:error.message});
+      }
+    });
+  }
+
+  showDismissPolicy(null);
+  document.querySelector('#dismiss-dialog').onclick=async()=>{
+    if(await presentationOwner.dismiss()) result({dismissRequested:true});
+  };
+  // Android can deliver a nonmodal outside tap without moving Window focus.
+  // Keep this an ordinary owner-page event and real Electron IPC request.
+  document.addEventListener('click', event=>{
+    if(event.target.closest('#background-session,#browser-alert,#browser-confirm,[data-presentation],#dismiss-dialog,#fs-picker,#save-picker,#multiple-picker,#directory-picker,#standard-picker,#document-read,#document-multi-read,#document-save,#android-picker,#native-dialog,#title-bar-visible,#menu-bar-visible,#browser-fallbacks')) return;
+    presentationOwner.dismiss().catch(error=>result({error:error.message}));
+  });
+  presentationOwner.onResult(value=>{
+    if(value.session) renderSession(value.session);
+    if(value.contextMenu) contextOutput.textContent=JSON.stringify(value);
+    result(value);
+    if(value.example || value.error) showDismissPolicy(null);
+  });
+  document.querySelector('#save-picker').onclick=async()=>{try{result(await presentationOwner.savePicker());}catch(error){result({error:error.message});}};
+  document.querySelector('#multiple-picker').onclick=async()=>{try{result(await presentationOwner.standardPicker(false,true));}catch(error){result({error:error.message});}};
+  document.querySelector('#directory-picker').disabled=false;
+  document.querySelector('#directory-picker').onclick=async()=>{try{result(await presentationOwner.standardPicker(true,false));}catch(error){result({error:error.message});}};
+  document.querySelector('#standard-picker').disabled=false;
+  document.querySelector('#standard-picker').onclick=async()=>{try{result(await presentationOwner.standardPicker(false,false));}catch(error){result({error:error.message});}};
+  const saveDocument = document.getElementById('document-save');
+  saveDocument.disabled = false;
+  saveDocument.onclick = async () => {
+    try { result(await presentationOwner.saveDocument()); }
+    catch (error) { result({error:error.message}); }
+  };
+  for (const id of ['document-read', 'document-multi-read']) {
+    const button = document.getElementById(id);
+    button.disabled = false;
+    button.onclick = async () => {
+      try { result(await presentationOwner.documentPicker(id === 'document-multi-read')); }
+      catch (error) { result({error:error.message}); }
+    };
+  }
+  document.querySelector('#android-picker').disabled=false;
+  document.querySelector('#android-picker').onclick=async()=>result(await presentationOwner.nativePicker());
+  document.querySelector('#fs-picker').disabled=false;
+  document.querySelector('#fs-picker').onclick=()=>presentationOwner.openPicker();
+  presentationOwner.inspect().then(state=>{
+    document.querySelector('#title-bar-visible').checked=state.owner.dragging.titleBarVisible;
+    document.querySelector('#menu-bar-visible').checked=state.owner.dragging.menuBarVisible;
+  });
+  presentationOwner.onChromeState(state=>{
+    document.querySelector('#title-bar-visible').checked=state.title;
+    document.querySelector('#menu-bar-visible').checked=state.menu;
+  });
+  document.querySelector('#menu-bar-visible').onchange=event=>presentationOwner.setMenuBarVisible(event.target.checked);
+  document.querySelector('#title-bar-visible').onchange=async event=>{
+    const visible=event.target.checked;
+    if(!await presentationOwner.setTitleBarVisible(visible)) event.target.checked=!visible;
+  };
+}
+document.querySelector('#native-dialog').onclick=async()=>{
+  const value=await presentationOwner.nativeFallback();
+  document.querySelector('#dialog-result').textContent=JSON.stringify(value);
+};
+document.querySelectorAll('[data-presentation]').forEach(button=>button.onclick=async()=>{
+  const accepted=await presentationOwner.open(button.dataset.presentation);
+  document.querySelector('#presentation-result').textContent=accepted?'Dialog opened.':'Dialog unavailable or already open.';
+  if(accepted && window.presentationOwner) showDismissPolicy(button.dataset.presentation);
+});
+</script>
+</html>

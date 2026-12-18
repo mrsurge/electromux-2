@@ -17,7 +17,11 @@
 #include "base/memory/raw_ref.h"
 #include "base/memory/weak_ptr.h"
 #include "content/public/browser/content_browser_client.h"
+#if BUILDFLAG(IS_ANDROID)
+#include "shell/android/web_request_info.h"
+#else
 #include "extensions/browser/api/web_request/web_request_info.h"
+#endif
 #include "ipc/constants.mojom.h"
 #include "mojo/public/cpp/bindings/receiver.h"
 #include "mojo/public/cpp/bindings/receiver_set.h"
@@ -44,8 +48,6 @@ class PendingRemote;
 }  // namespace mojo
 
 namespace electron {
-
-const uint32_t kBypassCustomProtocolHandlers = 1 << 30;
 
 // This class is responsible for following tasks when NetworkService is enabled:
 // 1. handling intercepted protocols;
@@ -153,7 +155,7 @@ class ProxyingURLLoaderFactory
     mojo::Receiver<network::mojom::URLLoader> proxied_loader_receiver_;
     mojo::Remote<network::mojom::URLLoaderClient> target_client_;
 
-    std::optional<extensions::WebRequestInfo> info_;
+    std::optional<request_types::WebRequestInfo> info_;
 
     mojo::Receiver<network::mojom::URLLoaderClient> proxied_client_receiver_{
         this};
@@ -204,12 +206,16 @@ class ProxyingURLLoaderFactory
 
   ProxyingURLLoaderFactory(
       api::WebRequest* web_request,
+#if !BUILDFLAG(IS_ANDROID)
       const HandlersMap& intercepted_handlers,
       base::WeakPtr<ElectronBrowserContext> browser_context,
+#endif
       int render_process_id,
       int frame_routing_id,
       uint64_t* request_id_generator,
+#if !BUILDFLAG(IS_ANDROID)
       std::unique_ptr<extensions::ExtensionNavigationUIData> navigation_ui_data,
+#endif
       std::optional<int64_t> navigation_id,
       mojo::PendingReceiver<network::mojom::URLLoaderFactory> loader_request,
       mojo::PendingRemote<network::mojom::URLLoaderFactory>
@@ -265,14 +271,18 @@ class ProxyingURLLoaderFactory
   // reference is guaranteed to be valid.
   //
   // In this way we can avoid using code from api namespace in this file.
+#if !BUILDFLAG(IS_ANDROID)
   const raw_ref<const HandlersMap> intercepted_handlers_;
 
   const base::WeakPtr<ElectronBrowserContext> browser_context_;
+#endif
 
   const int render_process_id_;
   const int frame_routing_id_;
   raw_ptr<uint64_t> request_id_generator_;  // managed by ElectronBrowserClient
+#if !BUILDFLAG(IS_ANDROID)
   std::unique_ptr<extensions::ExtensionNavigationUIData> navigation_ui_data_;
+#endif
   std::optional<int64_t> navigation_id_;
   mojo::ReceiverSet<network::mojom::URLLoaderFactory> proxy_receivers_;
   mojo::Remote<network::mojom::URLLoaderFactory> target_factory_;

@@ -1,0 +1,37 @@
+<!doctype html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Android presentation examples</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#111315;color:#edf2f7;font:15px system-ui,sans-serif;padding:20px}
+h1{font-size:23px;margin:0 0 10px}p{color:#adb7c2;line-height:1.5}.examples{display:grid;gap:12px}
+button{font:inherit;text-align:left;padding:14px;border:1px solid #343b44;border-radius:3px;background:#1b2530;color:inherit;cursor:pointer}
+button:hover{border-color:#5b8dff}button span{display:block;color:#adb7c2;font-size:12px;margin-top:5px}pre{font:12px monospace;white-space:pre-wrap;color:#a9c5ff}
+#status{min-height:2em;color:#a9c5ff}
+</style></head><body>
+<h1>Window presentation examples</h1>
+<p>Each button opens a separate Electron BrowserWindow with a TE2-style HTML card.
+Android positions and animates the whole window.</p>
+<div class="examples">
+<button data-example="bottom">Bottom center<span>Pop up from bottom · no offset</span></button>
+<button data-example="raised">Bottom center + spacing<span>Pop up from bottom · y: -24px · 0.5x · 24px corners</span></button>
+<button data-example="centered">Centered on owner<span>Fade in/out · 2x · 24px corners</span></button>
+<button data-example="fade-entry">Centered, fade entry only<span>150ms entrance · instant dismissal · 12px corners</span></button>
+<button data-example="instant">Centered, no animation<span>Instant entry and dismissal · 12px corners</span></button>
+<button data-example="system">System timing<span>Centered fade · 24px corners</span></button>
+</div>
+<p id="status" aria-live="polite">Choose a presentation.</p><pre id="hints"></pre>
+<script>
+let busy=false;
+document.querySelectorAll('[data-example]').forEach(button=>button.onclick=async()=>{
+ if(busy)return;busy=true;
+ const name=button.dataset.example;
+ try{
+  const examples=await presentationDemo.list();
+  document.querySelector('#hints').textContent=JSON.stringify(examples[name],null,2);
+  document.querySelector('#status').textContent='Dialog open: '+name;
+  const result=await presentationDemo.open(name);
+  document.querySelector('#status').textContent=result.choice+' · '+result.example+' · window '+result.windowId;
+ }catch(error){document.querySelector('#status').textContent=String(error);}
+ finally{busy=false;}
+});
+</script></body></html>

@@ -1,0 +1,73 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Sergio Perez <mrsergioperez@gmail.com>
+Subject: feat: let Android embedders identify the pixel source for selection magnification
+
+diff --git a/content/public/android/java/src/org/chromium/content/browser/selection/MagnifierWrapperImpl.java b/content/public/android/java/src/org/chromium/content/browser/selection/MagnifierWrapperImpl.java
+index 9b202461f6..2b80434d1c 100644
+--- a/content/public/android/java/src/org/chromium/content/browser/selection/MagnifierWrapperImpl.java
++++ b/content/public/android/java/src/org/chromium/content/browser/selection/MagnifierWrapperImpl.java
+@@ -11,6 +11,7 @@ import android.widget.Magnifier;
+ import org.chromium.base.Log;
+ import org.chromium.build.annotations.NullMarked;
+ import org.chromium.build.annotations.Nullable;
++import org.chromium.content_public.browser.SelectionPopupController.MagnifierSource;
+ 
+ /** Implements MagnifierWrapper interface. */
+ @SuppressLint("NewApi") // Magnifier requires API level 28.
+@@ -20,6 +21,7 @@ public class MagnifierWrapperImpl implements MagnifierWrapper {
+     private static final String TAG = "Magnifier";
+ 
+     private @Nullable Magnifier mMagnifier;
++    private @Nullable View mSource;
+     private final SelectionPopupControllerImpl.ReadbackViewCallback mCallback;
+ 
+     /** Constructor. */
+@@ -30,8 +32,15 @@ public class MagnifierWrapperImpl implements MagnifierWrapper {
+     @Override
+     public void show(float x, float y) {
+         View view = mCallback.getReadbackView();
++        if (view instanceof MagnifierSource) {
++            view = ((MagnifierSource) view).getSelectionMagnifierSource();
++        }
++        if (view != mSource) dismiss();
+         if (view == null) return;
+-        if (mMagnifier == null) mMagnifier = new Magnifier(view);
++        if (mMagnifier == null) {
++            mMagnifier = new Magnifier(view);
++            mSource = view;
++        }
+         if (DEBUG) Log.i(TAG, "show (" + x + ", " + y + ")");
+         mMagnifier.show(x, y);
+     }
+@@ -42,6 +51,7 @@ public class MagnifierWrapperImpl implements MagnifierWrapper {
+             if (DEBUG) Log.i(TAG, "dismiss");
+             mMagnifier.dismiss();
+             mMagnifier = null;
++            mSource = null;
+         }
+     }
+ 
+diff --git a/content/public/android/java/src/org/chromium/content_public/browser/SelectionPopupController.java b/content/public/android/java/src/org/chromium/content_public/browser/SelectionPopupController.java
+index 18ca212c98..bc1f78b639 100644
+--- a/content/public/android/java/src/org/chromium/content_public/browser/SelectionPopupController.java
++++ b/content/public/android/java/src/org/chromium/content_public/browser/SelectionPopupController.java
+@@ -6,6 +6,7 @@ package org.chromium.content_public.browser;
+ 
+ import android.graphics.Rect;
+ import android.view.ActionMode;
++import android.view.View;
+ import android.view.textclassifier.TextClassifier;
+ 
+ import org.chromium.base.supplier.MonotonicObservableSupplier;
+@@ -29,6 +30,11 @@ import org.chromium.ui.base.WindowAndroid;
+  */
+ @NullMarked
+ public interface SelectionPopupController {
++    /** A container drawing into a separate surface at the same local origin. */
++    interface MagnifierSource {
++        View getSelectionMagnifierSource();
++    }
++
+     // User action of clicking on the Share option within the selection UI.
+     String UMA_MOBILE_ACTION_MODE_SHARE = "MobileActionMode.Share";
+ 

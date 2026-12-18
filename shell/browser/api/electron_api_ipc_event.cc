@@ -2,6 +2,7 @@
 // Use of this source code is governed by the MIT license that can be
 // found in the LICENSE file.
 
+#include "build/build_config.h"
 #include "shell/browser/api/electron_api_ipc_event.h"
 
 #include <string_view>
@@ -11,7 +12,9 @@
 #include "gin/converter.h"
 #include "gin/object_template_builder.h"
 #include "gin/per_isolate_data.h"
+#if !BUILDFLAG(IS_ANDROID)
 #include "shell/browser/api/electron_api_service_worker_context.h"
+#endif
 #include "shell/browser/api/electron_api_session.h"
 #include "shell/common/gin_converters/frame_converter.h"
 #include "shell/common/gin_helper/reply_channel.h"
@@ -219,6 +222,7 @@ void IpcMainEvent::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(reply_channel_);
 }
 
+#if !BUILDFLAG(IS_ANDROID)
 // ---- IpcMainServiceWorkerEvent
 // ------------------------------------------------
 
@@ -366,14 +370,18 @@ void IpcMainServiceWorkerEvent::Trace(cppgc::Visitor* visitor) const {
   visitor->Trace(reply_channel_);
 }
 
+#endif
+
 gin_helper::internal::ReplyChannel* ReplyChannelOf(v8::Isolate* isolate,
                                                    v8::Local<v8::Value> event) {
   if (IpcMainEvent* e = IpcMainEvent::FromV8(isolate, event))
     return e->reply_channel();
+#if !BUILDFLAG(IS_ANDROID)
   if (IpcMainServiceWorkerEvent* e =
           IpcMainServiceWorkerEvent::FromV8(isolate, event)) {
     return e->reply_channel();
   }
+#endif
   return nullptr;
 }
 

@@ -1,0 +1,14 @@
+# M2 opt-in host integration; accepted no-Node host profile remains available.
+import("//electron/build/args/android_node_probe.gn")
+root_extra_deps = []
+root_extra_deps = [ "//electron/shell/android:electromux_termux_apk" ]
+electromux_enable_node = true
+electromux_enable_ui_node = true
+electromux_enable_context_bridge = true
+electromux_enable_renderer_probe = true
+
+# LLD supplies Android DF_1_GLOBAL for the embedded Node-API symbol provider.
+use_mold = false
+
+# Each consuming APK owns its app version independently of the engine.
+android_use_compiled_chromium_version = true

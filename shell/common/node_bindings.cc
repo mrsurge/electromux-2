@@ -28,7 +28,12 @@
 #include "content/public/common/content_paths.h"
 #include "content/public/renderer/render_frame.h"
 #include "electron/buildflags/buildflags.h"
+#if BUILDFLAG(IS_ANDROID)
+#define ELECTRON_PROJECT_NAME "electron"
+#define ELECTRON_VERSION_STRING ELECTROMUX_ELECTRON_VERSION
+#else
 #include "electron/electron_version.h"
+#endif
 #include "electron/fuses.h"
 #include "electron/mas.h"
 #include "gin/per_context_data.h"
@@ -529,6 +534,7 @@ void SetNodeOptions(base::Environment* env) {
 
 namespace electron {
 
+#if !BUILDFLAG(IS_ANDROID)
 base::FilePath GetResourcesPath() {
 #if BUILDFLAG(IS_MAC)
   return MainApplicationBundlePath().Append("Contents").Append("Resources");
@@ -539,6 +545,8 @@ base::FilePath GetResourcesPath() {
   return assets_path.Append(FILE_PATH_LITERAL("resources"));
 #endif
 }
+
+#endif
 
 NodeBindings::NodeBindings(BrowserEnvironment browser_env, uv_loop_t* loop)
     : browser_env_{browser_env},
@@ -603,6 +611,7 @@ void NodeBindings::StopPolling() {
   initialized_ = false;
 }
 
+#if !BUILDFLAG(IS_ANDROID)
 void NodeBindings::RegisterBuiltinBindings() {
 #define V(modname) _register_##modname();
   if (IsBrowserProcess()) {
@@ -642,6 +651,8 @@ node::node_module* NodeBindings::GetLinkedBinding(std::string_view name) {
 #undef V
   return nullptr;
 }
+
+#endif  // !BUILDFLAG(IS_ANDROID)
 
 bool NodeBindings::IsInitialized() {
   return g_is_initialized;
@@ -693,7 +704,7 @@ void NodeBindings::Initialize(v8::Isolate* const isolate,
   TRACE_EVENT0("electron", "NodeBindings::Initialize");
   // Open node's error reporting system for browser process.
 
-#if BUILDFLAG(IS_LINUX)
+#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_ANDROID)
   // Get real command line in renderer process forked by zygote.
   if (browser_env_ != BrowserEnvironment::kBrowser)
     ElectronCommandLine::InitializeFromCommandLine();

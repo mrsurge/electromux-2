@@ -3,6 +3,9 @@
 // found in the LICENSE file.
 
 #include "shell/browser/renderer_startup_data.h"
+#if BUILDFLAG(IS_ANDROID)
+#include "shell/android/renderer_process_policy.h"
+#endif
 
 #include <optional>
 #include <string>
@@ -19,10 +22,17 @@
 #include "content/public/browser/web_contents.h"
 #include "content/public/common/content_paths.h"
 #include "crypto/hash.h"
+#include "build/build_config.h"
+#if BUILDFLAG(IS_ANDROID)
+#include "shell/browser/api/electron_api_web_contents.h"
+#else
 #include "shell/browser/electron_browser_client.h"
+#endif
 #include "shell/browser/preload_code_cache.h"
 #include "shell/browser/session_preferences.h"
+#if !BUILDFLAG(IS_ANDROID)
 #include "shell/browser/web_contents_preferences.h"
+#endif
 #include "shell/common/asar/asar_util.h"
 #include "shell/common/node_includes.h"
 #include "url/gurl.h"
@@ -69,10 +79,14 @@ base::FilePath GetHelperExecPath() {
 // not of the WebContents: a subframe or DevTools extension frame of a
 // sandbox: false WebContents can be placed in a sandboxed process.
 bool IsFrameInSandboxedRenderer(content::RenderFrameHost* rfh) {
+#if BUILDFLAG(IS_ANDROID)
+  return electromux::IsAndroidFrameSandboxed(rfh);
+#else
   return ElectronBrowserClient::Get()
       ->IsRendererProcessSandboxed(rfh->GetProcess()->GetID())
       .value_or(WebContentsPreferences::ShouldUseSandbox(
           content::WebContents::FromRenderFrameHost(rfh)));
+#endif
 }
 
 namespace {
@@ -173,10 +187,16 @@ mojom::RendererStartupDataPtr BuildForFrame(content::RenderFrameHost* rfh,
   // WebContents that never went through a BrowserWindow/webContents
   // constructor (extension pages, devtools); such a WebContents has no per-WC
   // preload but still gets session preloads + env.
+#if BUILDFLAG(IS_ANDROID)
+  std::optional<base::FilePath> preload;
+  if (auto* contents = api::WebContents::From(web_contents))
+    preload = contents->GetAndroidPreloadPath();
+#else
   auto* web_prefs = WebContentsPreferences::From(web_contents);
   std::optional<base::FilePath> preload;
   if (web_prefs)
     preload = web_prefs->GetPreloadPath();
+#endif
   if (preload && preload->IsAbsolute()) {
     data->preload_scripts.push_back(ReadPreloadScript(
         preload_code_cache::IdForWebPreferencesPreload(*preload), *preload,

@@ -3,15 +3,16 @@ import {
   makeWebPreferences,
   parseContentTypeFormat
 } from '@electron/internal/browser/guest-window-manager';
+import { AndroidErudaPlugins } from '@electron/internal/browser/android-eruda-plugins';
 import { IpcMainImpl } from '@electron/internal/browser/ipc-main-impl';
 import { parseFeatures } from '@electron/internal/browser/parse-features-string';
 import * as deprecate from '@electron/internal/common/deprecate';
 
-import { app, webFrameMain, dialog } from 'electron/main';
-import type { BrowserWindowConstructorOptions, MessageBoxOptions, NavigationEntry } from 'electron/main';
+import { BrowserWindow, webFrameMain, dialog } from 'electron/main';
+import type { BrowserWindowConstructorOptions, MessageBoxOptions } from 'electron/main';
 
-import * as path from 'path';
-import * as url from 'url';
+import { loadFile } from '@electron/internal/browser/api/web-contents-navigation';
+import { initializeNavigationHistory } from '@electron/internal/browser/api/web-contents-history';
 // session is not used here, the purpose of the import is to make sure session
 // is initialized before the webContents module.
 import '@electron/internal/browser/api/session';
@@ -19,6 +20,191 @@ import '@electron/internal/browser/api/session';
 // JavaScript implementations of WebContents.
 const binding = process._linkedBinding('electron_browser_web_contents');
 const { WebContents } = binding as { WebContents: { prototype: Electron.WebContents } };
+
+if (process.platform === 'android') {
+  type Session = { view: Electron.WebContentsView; parent: Electron.BrowserWindow; close: () => void };
+  const inspectors = new WeakMap<Electron.WebContents, Session>();
+  Object.defineProperty(WebContents.prototype, 'devToolsWebContents', {
+    get (this: Electron.WebContents) { return inspectors.get(this)?.view.webContents ?? null; }
+  });
+  WebContents.prototype.isDevToolsOpened = function () { return inspectors.has(this); };
+  WebContents.prototype.isDevToolsFocused = function () { return inspectors.get(this)?.parent.isFocused() ?? false; };
+  WebContents.prototype.closeDevTools = function () { inspectors.get(this)?.close(); };
+  WebContents.prototype.openDevTools = function (options) {
+    const existing = inspectors.get(this);
+    if (existing) {
+      if (options?.activate !== false) {
+        if (existing.parent.isMinimized()) existing.parent.restore();
+        existing.parent.focus();
+      }
+      return;
+    }
+    const { WebContentsView, ipcMain } = require('electron') as typeof Electron.Main;
+    const target = this;
+    const agent = target.debugger;
+    const owner = BrowserWindow.fromWebContents(target) ?? BrowserWindow.getAllWindows().find(
+      win => win.contentView.children.some(child => child instanceof WebContentsView && child.webContents === target)
+    );
+    const createWindow = () => {
+      const window = new BrowserWindow({
+        title: options?.title || 'Eruda', width: 480, height: 520, show: false, frame: false,
+        presentationHints: { role: 'document', presentation: 'floating' }
+      } as BrowserWindowConstructorOptions);
+      window.removeMenu();
+      window.on('always-on-top-changed', () => publishHeader());
+      return window;
+    };
+    agent.attach('1.3');
+    let floating = !owner || options?.mode === 'detach' ? createWindow() : null;
+    const parent = floating ?? owner!;
+    const view = new WebContentsView({ webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false,
+      preload: require('node:path').resolve(process.resourcesPath, '../host-demo/inspector-preload.cjs') } });
+    const ui = view.webContents;
+    const channel = 'electromux-inspector-' + target.id;
+    const url = 'file:///android_asset/inspector.html?target=' + target.id;
+    const plugins = new AndroidErudaPlugins(target);
+    let collapsed = false;
+    const headerHeight = 36;
+    function headerState () {
+      return { floating: Boolean(floating), collapsed, pinned: floating?.isAlwaysOnTop() ?? false, canDock: Boolean(owner) };
+    }
+    function publishHeader () {
+      if (!ui.isDestroyed()) ui.send('electromux-inspector-event', 'Electromux.header', headerState());
+    }
+    let closed = false;
+    const state: Session = { view, parent, close };
+    function layout () {
+      const [width, available] = state.parent.getContentSize();
+      const height = collapsed ? Math.min(headerHeight, available) : floating ? available : Math.ceil(available / 2);
+      const bounds = { x: 0, y: available - height, width, height };
+      view.setBounds(bounds);
+      plugins.layout(state.parent, bounds);
+    }
+    let invalidateHelper: (() => void) | undefined;
+    function message (_event: Electron.Event, method: string, data: unknown) {
+      if (method === 'Page.frameNavigated' && !(data as { frame: { parentId?: string } }).frame.parentId) invalidateHelper?.();
+      if (['Runtime.consoleAPICalled', 'Runtime.exceptionThrown', 'Network.requestWillBeSent', 'Network.responseReceived', 'Network.responseReceivedExtraInfo', 'Network.loadingFailed', 'Network.loadingFinished', 'Page.frameNavigated', 'DOM.documentUpdated', 'DOM.childNodeInserted', 'DOM.childNodeRemoved', 'DOM.attributeModified', 'DOM.attributeRemoved', 'DOM.characterDataModified', 'Overlay.inspectNodeRequested'].includes(method)) {
+        ui.send('electromux-inspector-event', method, data);
+      }
+    }
+    function close () {
+      if (closed) return;
+      closed = true;
+      inspectors.delete(target);
+      plugins.dispose();
+      ipcMain.removeHandler(channel);
+      agent.removeListener('message', message);
+      agent.removeListener('detach', close);
+      if (agent.isAttached()) agent.detach();
+      target.removeListener('destroyed', close);
+      owner?.removeListener('closed', close);
+      state.parent.removeListener('resize', layout);
+      if (!state.parent.isDestroyed()) state.parent.contentView.removeChildView(view);
+      if (!ui.isDestroyed()) ui.close();
+      if (floating && !floating.isDestroyed()) floating.destroy();
+      if (!target.isDestroyed()) target.emit('devtools-closed');
+    }
+    inspectors.set(target, state);
+    try {
+      target.once('destroyed', close);
+      agent.once('detach', close);
+      owner?.once('closed', close);
+      floating?.once('closed', close);
+      ui.once('destroyed', close);
+      ui.once('render-process-gone', close);
+      ui.setWindowOpenHandler(() => ({ action: 'deny' }));
+      ui.on('will-navigate', event => event.preventDefault());
+      parent.contentView.addChildView(view);
+      parent.on('resize', layout);
+      layout();
+      // Snippets execute in the selected page's main world, just as upstream
+      // Eruda does. Keep its helper in a CDP object group scoped to this
+      // attachment. A new document receives a new helper only on demand.
+      let snippetHelper: Promise<string> | undefined;
+      invalidateHelper = () => {
+        snippetHelper = undefined;
+        plugins.reset();
+        if (!ui.isDestroyed()) ui.send('electromux-inspector-event', 'Electromux.documentChanged', {});
+      };
+      const runSnippet = async (name: string) => {
+        if (!snippetHelper) {
+          snippetHelper = (async () => {
+            const source = await require('node:fs/promises').readFile(
+              require('node:path').resolve(process.resourcesPath, '../host-demo/eruda.js'), 'utf8');
+            const expression = '(function () { const module={exports:{}},exports=module.exports;\n' +
+              source + '\nconst helper=module.exports;const container=document.createElement("div");' +
+              'helper.init({container,tool:["snippets"]});helper.hide();return helper;})()';
+            const reply = await agent.sendCommand('Runtime.evaluate', {
+              expression, objectGroup: 'electromux-snippets'
+            });
+            if (reply.exceptionDetails || !reply.result.objectId) throw new Error('Could not initialize target snippets');
+            return reply.result.objectId;
+          })().catch(error => { snippetHelper = undefined; throw error; });
+        }
+        const reply = await agent.sendCommand('Runtime.callFunctionOn', {
+          objectId: await snippetHelper,
+          functionDeclaration: 'function(name){this.get("snippets").run(name);}',
+          arguments: [{ value: name }], userGesture: true
+        });
+        if (reply.exceptionDetails) throw new Error(reply.exceptionDetails.exception?.description ?? reply.exceptionDetails.text);
+      };
+      ipcMain.handle(channel, (event, action, params) => {
+        if (event.sender !== ui || event.senderFrame !== ui.mainFrame || event.senderFrame.url !== url) throw new Error('Unexpected inspector sender');
+        if (['Runtime.evaluate', 'Runtime.callFunctionOn', 'DOM.getDocument', 'Page.getResourceTree', 'Page.getResourceContent', 'Network.getResponseBody', 'CSS.getComputedStyleForNode', 'CSS.getMatchedStylesForNode', 'DOM.getBoxModel', 'DOM.getOuterHTML', 'DOM.resolveNode', 'DOMDebugger.getEventListeners', 'Runtime.releaseObjectGroup', 'DOM.setInspectedNode', 'DOM.removeNode', 'DOM.pushNodesByBackendIdsToFrontend', 'Overlay.highlightNode', 'Overlay.hideHighlight', 'Overlay.setInspectMode'].includes(action)) return agent.sendCommand(action, params);
+        if (action === 'runSnippet') {
+          if (!['Border All', 'Refresh Page', 'Search Text', 'Edit Page', 'Fit Screen'].includes(params?.name))
+            return plugins.load(params?.name);
+          return runSnippet(params.name);
+        }
+        if (action === 'selectPlugin') return plugins.select(params.name);
+        if (action === 'pluginBounds') {
+          plugins.setRect(params);
+          layout();
+          return;
+        }
+        if (action === 'header') return headerState();
+        if (action === 'close') { close(); return; }
+        if (action === 'pin') floating?.setAlwaysOnTop(!floating.isAlwaysOnTop());
+        else if (action === 'minimize' && floating) floating.minimize();
+        else if (action === 'collapse' || action === 'minimize') {
+          collapsed = !collapsed;
+          if (floating) {
+            floating.setResizable(!collapsed);
+            (floating as Electron.BrowserWindow & { _setCollapsedHeaderHeight(height: number): void })._setCollapsedHeaderHeight(collapsed ? headerHeight : 0);
+          }
+        }
+        else if (action === 'detach') {
+          if (floating && !owner) return;
+          const old = floating;
+          floating = old ? null : createWindow();
+          const next = floating ?? owner!;
+          state.parent.removeListener('resize', layout);
+          state.parent.contentView.removeChildView(view);
+          state.parent = next;
+          next.contentView.addChildView(view);
+          next.on('resize', layout);
+          floating?.once('closed', close);
+          old?.removeListener('closed', close);
+          old?.destroy();
+          collapsed = false;
+          next.show();
+        } else throw new Error('Unknown inspector action');
+        layout();
+        publishHeader();
+      });
+      void ui.loadURL(url).then(async () => {
+        if (closed) return;
+        agent.on('message', message);
+        await agent.sendCommand('DOM.enable');
+        await Promise.all(['CSS', 'Overlay', 'Runtime', 'Network', 'Page'].map(domain => agent.sendCommand(domain + '.enable')));
+        if (!closed) {
+          floating?.show();
+          target.emit('devtools-opened');
+        }
+      }).catch(error => { console.error('Failed to open Eruda:', error); close(); });
+    } catch (error) { close(); throw error; }
+  };
+}
 
 function getWebFrame(contents: Electron.WebContents, frame: number | [number, number]) {
   let webFrame: Electron.WebFrameMain | undefined;
@@ -63,23 +249,7 @@ WebContents.prototype.executeJavaScriptInIsolatedWorld = async function (worldId
   return this._executeJavaScript(worldId, code, !!hasUserGesture);
 };
 
-WebContents.prototype.loadFile = function (filePath, options = {}) {
-  if (typeof filePath !== 'string') {
-    throw new TypeError('Must pass filePath as a string');
-  }
-  const { query, search, hash } = options;
-
-  return this.loadURL(
-    url.format({
-      protocol: 'file',
-      slashes: true,
-      pathname: path.resolve(app.getAppPath(), filePath),
-      query,
-      search,
-      hash
-    })
-  );
-};
+WebContents.prototype.loadFile = loadFile;
 
 WebContents.prototype.copyVideoFrameAt = function (x: number, y: number) {
   this.mainFrame.copyVideoFrameAt(x, y);
@@ -214,44 +384,7 @@ WebContents.prototype._init = function () {
     enumerable: true
   });
 
-  // Add navigationHistory property which handles session history,
-  // maintaining a list of navigation entries for backward and forward navigation.
-  Object.defineProperty(this, 'navigationHistory', {
-    value: {
-      canGoBack: this._canGoBack.bind(this),
-      canGoForward: this._canGoForward.bind(this),
-      canGoToOffset: this._canGoToOffset.bind(this),
-      clear: this._clearHistory.bind(this),
-      goBack: this._goBack.bind(this),
-      goForward: this._goForward.bind(this),
-      goToIndex: this._goToIndex.bind(this),
-      goToOffset: this._goToOffset.bind(this),
-      getActiveIndex: this._getActiveIndex.bind(this),
-      length: this._historyLength.bind(this),
-      getEntryAtIndex: this._getNavigationEntryAtIndex.bind(this),
-      removeEntryAtIndex: this._removeNavigationEntryAtIndex.bind(this),
-      getAllEntries: this._getHistory.bind(this),
-      restore: ({ index, entries }: { index?: number; entries: NavigationEntry[] }) => {
-        if (index === undefined) {
-          index = entries.length - 1;
-        }
-
-        if (index < 0 || !entries[index]) {
-          throw new Error(
-            'Invalid index. Index must be a positive integer and within the bounds of the entries length.'
-          );
-        }
-
-        try {
-          return this._restoreHistory(index, entries);
-        } catch (error) {
-          return Promise.reject(error);
-        }
-      }
-    },
-    writable: false,
-    enumerable: true
-  });
+  initializeNavigationHistory.call(this);
 
   if (this.getType() !== 'remote') {
     let windowOpenOverriddenOptions: BrowserWindowConstructorOptions | null = null;
@@ -425,6 +558,9 @@ WebContents.prototype._init = function () {
   });
 
   (this as NodeJS.EventEmitter).on('newListener', (eventName: string | symbol, listener: (...args: any[]) => void) => {
+    if (process.platform === 'android' && eventName === 'context-menu' && !this.isDestroyed()) {
+      this._setAndroidContextMenuObserved(true);
+    }
     if (eventName === 'console-message') {
       // TODO(samuelmaddock): remove deprecated 'console-message' arguments
       if (listener.length > 1) consoleMessageDeprecated();
@@ -432,6 +568,9 @@ WebContents.prototype._init = function () {
     }
   });
   this.on('removeListener' as any, (eventName: string | symbol) => {
+    if (process.platform === 'android' && eventName === 'context-menu' && !this.isDestroyed() && this.listenerCount('context-menu') === 0) {
+      this._setAndroidContextMenuObserved(false);
+    }
     if (eventName === 'console-message' && !this.isDestroyed() && this.listenerCount('console-message') === 0) {
       this._setConsoleMessageObserved(false);
     }

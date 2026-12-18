@@ -3,6 +3,10 @@
 // found in the LICENSE file.
 
 #include "shell/browser/api/electron_api_menu.h"
+#if BUILDFLAG(IS_ANDROID)
+#include "shell/android/menu_bridge.h"
+#include "shell/android/window_surface_jni.h"
+#endif
 
 #include <string>
 #include <string_view>
@@ -240,6 +244,9 @@ void Menu::InsertItem(v8::Isolate* isolate,
   }
   model_->InsertItemAt(pos, item);
   items_.Reset();
+#if BUILDFLAG(IS_ANDROID)
+  electromux::ScheduleAndroidMenuRefresh();
+#endif
 }
 
 v8::Local<v8::Value> Menu::Items(v8::Isolate* isolate) {
@@ -352,6 +359,22 @@ v8::Local<v8::Value> Menu::Popup(gin::Arguments* args) {
   base::OnceClosure callback;
   if (!dict.Get("callback", &callback))
     callback = base::DoNothing();
+#if BUILDFLAG(IS_ANDROID)
+  // Reject before platform dispatch: do not perform further V8 operations
+  // after throwing from a void PopupAt implementation.
+  if (!BaseWindow::IsLive(window) || !window->window() || window->window()->IsClosed()) {
+    thrower.ThrowError("Context menu owner is unavailable");
+    return v8::Undefined(isolate);
+  }
+  if (frame_ptr) {
+    auto* contents = WebContents::From(
+        electromux::WindowSurfaceContents(window->window()->surface_id()));
+    if (!contents || !contents->CanUseAndroidFrameApi(frame_ptr->render_frame_host())) {
+      thrower.ThrowError("Android context menus require the owning window's current main frame");
+      return v8::Undefined(isolate);
+    }
+  }
+#endif
   PopupAt(window, frame, x, y, positioning_item, source_type,
           std::move(callback));
 
@@ -397,6 +420,9 @@ void Menu::SetApplicationMenuFromJS(gin::Arguments* args) {
 
 // static
 void Menu::SetHighlightColors(gin::Arguments* args) {
+#if BUILDFLAG(IS_ANDROID)
+  args->ThrowTypeError("Android menu highlight colors are not implemented");
+#else
   v8::Isolate* isolate = args->isolate();
   gin_helper::ErrorThrower thrower(isolate);
   MenuHighlightColors colors;
@@ -445,6 +471,7 @@ void Menu::SetHighlightColors(gin::Arguments* args) {
     }
   }
   SetMenuHighlightColors(colors);
+#endif
 }
 
 // static

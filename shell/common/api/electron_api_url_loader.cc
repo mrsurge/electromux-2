@@ -39,10 +39,16 @@
 #include "services/network/public/mojom/http_raw_headers.mojom.h"
 #include "services/network/public/mojom/url_loader_factory.mojom.h"
 #include "shell/browser/api/electron_api_session.h"
+#include "content/public/browser/browser_context.h"
+#include "build/build_config.h"
+#include "services/network/public/cpp/wrapper_shared_url_loader_factory.h"
+#include "shell/browser/net/asar/asar_url_loader_factory.h"
+#if !BUILDFLAG(IS_ANDROID)
 #include "shell/browser/electron_browser_context.h"
+#endif
 #include "shell/browser/javascript_environment.h"
 #include "shell/browser/net/client_certificate_responder_delegate.h"
-#include "shell/browser/net/proxying_url_loader_factory.h"
+
 #include "shell/browser/protocol_registry.h"
 #include "shell/common/gin_converters/callback_converter.h"
 #include "shell/common/gin_converters/gurl_converter.h"
@@ -53,7 +59,9 @@
 #include "shell/common/gin_helper/wrappable_pointer_tags.h"
 #include "shell/common/node_includes.h"
 #include "shell/common/process_util.h"
+#if !BUILDFLAG(IS_ANDROID)
 #include "shell/services/node/node_service.h"
+#endif
 #include "third_party/blink/public/common/loader/referrer_utils.h"
 #include "third_party/blink/public/mojom/fetch/fetch_api_request.mojom.h"
 #include "v8/include/cppgc/allocation.h"
@@ -499,7 +507,7 @@ class SimpleURLLoaderClient final
 };
 
 SimpleURLLoaderWrapper::SimpleURLLoaderWrapper(
-    ElectronBrowserContext* browser_context,
+    content::BrowserContext* browser_context,
     std::unique_ptr<network::ResourceRequest> request,
     int options,
     JSChunkedDataPipeGetter* chunk_pipe_getter)
@@ -511,11 +519,13 @@ SimpleURLLoaderWrapper::SimpleURLLoaderWrapper(
   if (!request_->trusted_params)
     request_->trusted_params = network::ResourceRequest::TrustedParams();
   bool create_network_observer = true;
+#if !BUILDFLAG(IS_ANDROID)
   if (electron::IsUtilityProcess()) {
     create_network_observer =
         !URLLoaderBundle::GetInstance()
              ->ShouldUseNetworkObserverfromURLLoaderFactory();
   }
+#endif
   v8::Isolate* isolate = JavascriptEnvironment::GetIsolate();
   client_ = std::make_unique<SimpleURLLoaderClient>(
       cppgc::WeakPersistent<gin::WeakCell<SimpleURLLoaderWrapper>>(
@@ -620,14 +630,22 @@ void SimpleURLLoaderWrapper::OnCertificateRequested(
         client_cert_responder) {
   // In the utility process this observer is only bound when the host did not
   // provide one; routing to the app event requires the browser process.
+#if BUILDFLAG(IS_ANDROID)
+  // The AW host has no app-level client-certificate selection adapter yet.
+  // Never fall through to the desktop ElectronBrowserClient singleton.
+  {
+#else
   if (!electron::IsBrowserProcess()) {
+#endif
     mojo::Remote<network::mojom::ClientCertificateResponder> responder(
         std::move(client_cert_responder));
     responder->ContinueWithoutCertificate();
     return;
   }
+#if !BUILDFLAG(IS_ANDROID)
   SelectClientCertificateForResponder(browser_context_, cert_info,
                                       std::move(client_cert_responder));
+#endif
 }
 
 void SimpleURLLoaderWrapper::Cancel() {
@@ -643,10 +661,15 @@ void SimpleURLLoaderWrapper::Cancel() {
 }
 scoped_refptr<network::SharedURLLoaderFactory>
 SimpleURLLoaderWrapper::GetURLLoaderFactoryForURL(const GURL& url) {
+#if !BUILDFLAG(IS_ANDROID)
   if (electron::IsUtilityProcess())
     return URLLoaderBundle::GetInstance()->GetSharedURLLoaderFactory();
+#endif
 
   CHECK(browser_context_);
+#if !BUILDFLAG(IS_ANDROID)
+  CHECK(ElectronBrowserContext::IsValidContext(browser_context_));
+#endif
   if (const bool bypass = request_options_ & kBypassCustomProtocolHandlers;
       !bypass) {
     const std::string_view scheme = url.scheme();
@@ -654,11 +677,22 @@ SimpleURLLoaderWrapper::GetURLLoaderFactoryForURL(const GURL& url) {
         ProtocolRegistry::FromBrowserContext(browser_context_);
 
     if (auto factory = protocol_registry->CreateRegisteredFactory(scheme))
-      return browser_context_->InterceptURLLoaderFactory(std::move(factory));
+#if BUILDFLAG(IS_ANDROID)
+      return base::MakeRefCounted<network::WrapperSharedURLLoaderFactory>(std::move(factory));
+#else
+      return static_cast<ElectronBrowserContext*>(browser_context_.get())
+          ->InterceptURLLoaderFactory(std::move(factory));
+#endif
   }
 
-  if (url.SchemeIsFile())
-    return browser_context_->GetFileURLLoaderFactory();
+  if (url.SchemeIsFile()) {
+#if BUILDFLAG(IS_ANDROID)
+    return base::MakeRefCounted<network::WrapperSharedURLLoaderFactory>(
+        AsarURLLoaderFactory::Create());
+#else
+    return static_cast<ElectronBrowserContext*>(browser_context_.get())->GetFileURLLoaderFactory();
+#endif
+  }
 
   return browser_context_->GetURLLoaderFactory();
 }
@@ -847,7 +881,7 @@ SimpleURLLoaderWrapper* SimpleURLLoaderWrapper::Create(gin::Arguments* args) {
     }
   }
 
-  ElectronBrowserContext* browser_context = nullptr;
+  content::BrowserContext* browser_context = nullptr;
   if (electron::IsBrowserProcess()) {
     std::string partition;
     Session* session = nullptr;
@@ -857,8 +891,10 @@ SimpleURLLoaderWrapper* SimpleURLLoaderWrapper::Create(gin::Arguments* args) {
       else  // default session
         session = Session::FromPartition(args->isolate(), "");
     }
+    if (!session)
+      return {};
     if (session) {
-      browser_context = session->browser_context();
+      browser_context = session->native_browser_context();
       DCHECK(browser_context != nullptr);
     }
   }

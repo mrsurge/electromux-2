@@ -1,0 +1,132 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Sergio Perez <mrsergioperez@gmail.com>
+Date: Tue, 10 Nov 2026 05:44:51 GMT
+Subject: fix: keep Android scandir allocation and release paired
+
+Bionic scandir returns libc-owned entries, while an Electron Android shared
+DSO can interpose free with Chromium PartitionAlloc. Copy readdir entries
+through libuv allocation hooks on Android and use the matching cleanup path.
+Keep other platforms unchanged. Covers asynchronous and synchronous Node
+readdir and early scandir request cleanup.
+
+diff --git a/deps/uv/src/unix/fs.c b/deps/uv/src/unix/fs.c
+index 90cb40d98d47ab31de509db32eb9a9222d7aced6..08a16132ac6822b4ac3da24cf6044f3fc04d5f9d 100644
+--- a/deps/uv/src/unix/fs.c
++++ b/deps/uv/src/unix/fs.c
+@@ -567,6 +567,87 @@ static int uv__fs_scandir_sort(const uv__dirent_t** a, const uv__dirent_t** b) {
+ }
+ 
+ 
++#if defined(__ANDROID__)
++/* Bionic's scandir allocates internally with libc's allocator. Its returned
++ * entries cannot be released through an embedder's interposed free (e.g.
++ * Chromium PartitionAlloc). Copy readdir entries using libuv's paired allocator
++ * instead. The DIR/readdir buffer remains entirely owned by Bionic.
++ */
++static ssize_t uv__fs_scandir(uv_fs_t* req) {
++  uv__dirent_t** dents;
++  uv__dirent_t** grown;
++  uv__dirent_t* entry;
++  DIR* dir;
++  size_t capacity;
++  size_t next_capacity;
++  size_t size;
++  int saved_errno;
++  int n;
++  int i;
++
++  dir = opendir(req->path);
++  if (dir == NULL)
++    return -1;
++  dents = NULL;
++  capacity = 0;
++  n = 0;
++  for (;;) {
++    errno = 0;
++    entry = readdir(dir);
++    if (entry == NULL) {
++      if (errno != 0)
++        goto error;
++      break;
++    }
++    if (!uv__fs_scandir_filter(entry))
++      continue;
++    if ((size_t) n == capacity) {
++      next_capacity = capacity == 0 ? 32 : capacity * 2;
++      if (next_capacity > INT_MAX)
++        next_capacity = INT_MAX;
++      if (next_capacity <= capacity ||
++          next_capacity > SIZE_MAX / sizeof(*dents)) {
++        errno = ENOMEM;
++        goto error;
++      }
++      grown = uv__realloc(dents, next_capacity * sizeof(*dents));
++      if (grown == NULL) {
++        errno = ENOMEM;
++        goto error;
++      }
++      dents = grown;
++      capacity = next_capacity;
++    }
++    size = offsetof(uv__dirent_t, d_name) + strlen(entry->d_name) + 1;
++    dents[n] = uv__malloc(size);
++    if (dents[n] == NULL) {
++      errno = ENOMEM;
++      goto error;
++    }
++    memcpy(dents[n++], entry, size);
++  }
++  saved_errno = closedir(dir);
++  dir = NULL;
++  if (saved_errno != 0)
++    goto error;
++  if (n > 1)
++    qsort(dents, n, sizeof(*dents),
++          (int (*)(const void*, const void*)) uv__fs_scandir_sort);
++  req->nbufs = 0;
++  req->ptr = dents;
++  return n;
++
++error:
++  saved_errno = errno;
++  for (i = 0; i < n; i++)
++    uv__free(dents[i]);
++  uv__free(dents);
++  if (dir != NULL)
++    closedir(dir);
++  errno = saved_errno;
++  return -1;
++}
++#else
+ static ssize_t uv__fs_scandir(uv_fs_t* req) {
+   uv__dirent_t** dents;
+   int n;
+@@ -592,6 +673,8 @@ static ssize_t uv__fs_scandir(uv_fs_t* req) {
+   return n;
+ }
+ 
++#endif
++
+ static int uv__fs_opendir(uv_fs_t* req) {
+   uv_dir_t* dir;
+ 
+diff --git a/deps/uv/src/uv-common.c b/deps/uv/src/uv-common.c
+index 3420b3dd882d65c29e4539cc667169149576b0ab..b5c2c3fa817a8d5de12204fcd2b820559dd3b031 100644
+--- a/deps/uv/src/uv-common.c
++++ b/deps/uv/src/uv-common.c
+@@ -701,11 +701,13 @@ static unsigned int* uv__get_nbufs(uv_fs_t* req) {
+ #endif
+ }
+ 
+-/* uv_fs_scandir() uses the system allocator to allocate memory on non-Windows
++/* Android copies readdir entries with uv__malloc to avoid Bionic allocator
++ * mismatches in embedders. Other non-Windows uv_fs_scandir() implementations
++ * use the system allocator to allocate memory on non-Windows
+  * systems. So, the memory should be released using free(). On Windows,
+  * uv__malloc() is used, so use uv__free() to free memory.
+ */
+-#ifdef _WIN32
++#if defined(_WIN32) || defined(__ANDROID__)
+ # define uv__fs_scandir_free uv__free
+ #else
+ # define uv__fs_scandir_free free

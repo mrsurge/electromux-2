@@ -28,44 +28,6 @@
 
 namespace gin {
 
-static constexpr auto MenuSourceTypes =
-    base::MakeFixedFlatMap<std::string_view, ui::mojom::MenuSourceType>({
-        {"adjustSelection", ui::mojom::MenuSourceType::kAdjustSelection},
-        {"adjustSelectionReset",
-         ui::mojom::MenuSourceType::kAdjustSelectionReset},
-        {"keyboard", ui::mojom::MenuSourceType::kKeyboard},
-        {"longPress", ui::mojom::MenuSourceType::kLongPress},
-        {"longTap", ui::mojom::MenuSourceType::kLongTap},
-        {"mouse", ui::mojom::MenuSourceType::kMouse},
-        {"none", ui::mojom::MenuSourceType::kNone},
-        {"stylus", ui::mojom::MenuSourceType::kStylus},
-        {"touch", ui::mojom::MenuSourceType::kTouch},
-        {"touchHandle", ui::mojom::MenuSourceType::kTouchHandle},
-        {"touchMenu", ui::mojom::MenuSourceType::kTouchEditMenu},
-    });
-
-// let us know when upstream changes & we need to update MenuSourceTypes
-static_assert(std::size(MenuSourceTypes) ==
-              static_cast<int32_t>(ui::mojom::MenuSourceType::kMaxValue) + 1);
-
-// static
-v8::Local<v8::Value> Converter<ui::mojom::MenuSourceType>::ToV8(
-    v8::Isolate* isolate,
-    const ui::mojom::MenuSourceType& in) {
-  for (auto const& [key, val] : MenuSourceTypes)
-    if (in == val)
-      return StringToV8(isolate, key);
-  return {};
-}
-
-// static
-bool Converter<ui::mojom::MenuSourceType>::FromV8(
-    v8::Isolate* isolate,
-    v8::Local<v8::Value> val,
-    ui::mojom::MenuSourceType* out) {
-  return FromV8WithLookup(isolate, val, MenuSourceTypes, out);
-}
-
 // static
 v8::Local<v8::Value> Converter<blink::mojom::MenuItem::Type>::ToV8(
     v8::Isolate* isolate,
@@ -83,50 +45,6 @@ v8::Local<v8::Value> Converter<blink::mojom::MenuItem::Type>::ToV8(
     default:
       return StringToV8(isolate, "normal");
   }
-}
-
-// static
-v8::Local<v8::Value> Converter<ContextMenuParamsWithRenderFrameHost>::ToV8(
-    v8::Isolate* isolate,
-    const ContextMenuParamsWithRenderFrameHost& val) {
-  const auto& params = val.params;
-  content::RenderFrameHost* render_frame_host = val.render_frame_host;
-  auto dict = gin_helper::Dictionary::CreateEmpty(isolate);
-  dict.SetGetter("frame", render_frame_host, v8::DontEnum);
-  dict.Set("x", params.x);
-  dict.Set("y", params.y);
-  dict.Set("linkURL", params.link_url);
-  dict.Set("linkText", params.link_text);
-  dict.Set("pageURL", params.page_url);
-  dict.Set("frameURL", params.frame_url);
-  dict.Set("srcURL", params.src_url);
-  dict.Set("mediaType", params.media_type);
-  dict.Set("mediaFlags", MediaFlagsToV8(isolate, params.media_flags));
-  bool has_image_contents =
-      (params.media_type == blink::mojom::ContextMenuDataMediaType::kImage) &&
-      params.has_image_contents;
-  dict.Set("hasImageContents", has_image_contents);
-  dict.Set("isEditable", params.is_editable);
-  dict.Set("editFlags",
-           EditFlagsToV8(isolate, params.edit_flags, val.is_paste_enabled));
-  dict.Set("selectionText", params.selection_text);
-  dict.Set("titleText", params.title_text);
-  dict.Set("altText", params.alt_text);
-  dict.Set("suggestedFilename", params.suggested_filename);
-  dict.Set("misspelledWord", params.misspelled_word);
-  dict.Set("selectionRect", params.selection_rect);
-#if BUILDFLAG(ENABLE_BUILTIN_SPELLCHECKER)
-  dict.Set("dictionarySuggestions", params.dictionary_suggestions);
-  dict.Set("spellcheckEnabled", params.spellcheck_enabled);
-#else
-  dict.Set("spellcheckEnabled", false);
-#endif
-  dict.Set("frameCharset", params.frame_charset);
-  dict.Set("referrerPolicy", params.referrer_policy);
-  dict.Set("formControlType", params.form_control_type);
-  dict.Set("menuSourceType", params.source_type);
-
-  return gin::ConvertToV8(isolate, dict);
 }
 
 // static

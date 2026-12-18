@@ -369,28 +369,8 @@ bool ElectronPermissionManager::CheckPermissionWithDetails(
     }
   }
 
-  auto* web_contents =
-      render_frame_host
-          ? content::WebContents::FromRenderFrameHost(render_frame_host)
-          : nullptr;
-  if (render_frame_host) {
-    details.Set("requestingUrl",
-                render_frame_host->GetLastCommittedURL().spec());
-  }
-  details.Set("isMainFrame",
-              render_frame_host && render_frame_host->GetParent() == nullptr);
-  switch (permission) {
-    case blink::PermissionType::AUDIO_CAPTURE:
-      details.Set("mediaType", "audio");
-      break;
-    case blink::PermissionType::VIDEO_CAPTURE:
-      details.Set("mediaType", "video");
-      break;
-    default:
-      break;
-  }
-  return check_handler_.Run(web_contents, permission, requesting_origin,
-                            base::Value(std::move(details)));
+  return RunPermissionCheckHandler(check_handler_, permission, render_frame_host,
+                                   requesting_origin, std::move(details));
 }
 
 bool ElectronPermissionManager::CheckDevicePermission(

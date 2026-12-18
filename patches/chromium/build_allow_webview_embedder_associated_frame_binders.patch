@@ -1,0 +1,67 @@
+From adc685b57dcf1ee625d9eebeb212b673816ca450 Mon Sep 17 00:00:00 2001
+From: Sergio Perez <mrsergioperez@gmail.com>
+Date: Mon, 9 Nov 2026 16:48:35 -0600
+Subject: [PATCH] build: allow WebView embedder associated frame binders
+
+---
+ android_webview/browser/aw_content_browser_client.h  |  6 ++++++
+ .../aw_content_browser_client_receiver_bindings.cc   | 12 ++++++++++++
+ 2 files changed, 18 insertions(+)
+
+diff --git a/android_webview/browser/aw_content_browser_client.h b/android_webview/browser/aw_content_browser_client.h
+index 85835a43ec..3e0ceb5141 100644
+--- a/android_webview/browser/aw_content_browser_client.h
++++ b/android_webview/browser/aw_content_browser_client.h
+@@ -46,6 +46,12 @@ std::string GetUserAgent();
+ 
+ class AwContentBrowserClient : public content::ContentBrowserClient {
+  public:
++  // Optional process-lifetime hook, installed once before browser startup.
++  // Called after AW's associated frame binders are registered.
++  using AssociatedFrameBinder = void (*)(
++      content::RenderFrameHost&, blink::AssociatedInterfaceRegistry&);
++  static void SetAssociatedFrameBinderForEmbedder(AssociatedFrameBinder binder);
++
+   // This is what AwContentBrowserClient::GetAcceptLangs uses.
+   static std::string GetAcceptLangsImpl();
+ 
+diff --git a/android_webview/browser/aw_content_browser_client_receiver_bindings.cc b/android_webview/browser/aw_content_browser_client_receiver_bindings.cc
+index 594b093d6b..d72ecb7d16 100644
+--- a/android_webview/browser/aw_content_browser_client_receiver_bindings.cc
++++ b/android_webview/browser/aw_content_browser_client_receiver_bindings.cc
+@@ -45,6 +45,8 @@ namespace android_webview {
+ 
+ namespace {
+ 
++AwContentBrowserClient::AssociatedFrameBinder g_embedder_frame_binder = nullptr;
++
+ #if BUILDFLAG(ENABLE_MOJO_CDM)
+ void CreateOriginId(cdm::MediaDrmStorageImpl::OriginIdObtainedCB callback) {
+   std::move(callback).Run(true, base::UnguessableToken::Create());
+@@ -179,6 +181,14 @@ void AwContentBrowserClient::BindMediaServiceReceiver(
+ #endif
+ }
+ 
++// static
++void AwContentBrowserClient::SetAssociatedFrameBinderForEmbedder(
++    AssociatedFrameBinder binder) {
++  CHECK(binder);
++  CHECK(!g_embedder_frame_binder);
++  g_embedder_frame_binder = binder;
++}
++
+ void AwContentBrowserClient::
+     RegisterAssociatedInterfaceBindersForRenderFrameHost(
+         content::RenderFrameHost& render_frame_host,
+@@ -231,6 +241,8 @@ void AwContentBrowserClient::
+             BindInterstitialCommands(std::move(receiver), render_frame_host);
+       },
+       &render_frame_host));
++  if (g_embedder_frame_binder)
++    g_embedder_frame_binder(render_frame_host, associated_registry);
+ }
+ 
+ void AwContentBrowserClient::ExposeInterfacesToRenderer(
+-- 
+2.47.3
+

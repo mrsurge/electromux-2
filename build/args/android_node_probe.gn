@@ -1,0 +1,20 @@
+# M2 compile probe only; does not replace the accepted Android host output.
+import("//electron/build/args/android_webview_reference.gn")
+root_extra_deps = [ "//electron/shell/android/node_probe" ]
+node_v8_path = "//v8"
+node_openssl_path = "//third_party/boringssl"
+node_use_v8_platform = false
+node_module_version = 150
+
+# Match Electron's Node/V8 API configuration, without importing desktop all.gn.
+v8_promise_internal_field_count = 1
+v8_enable_javascript_promise_hooks = true
+v8_embedder_string = "-electron.0"
+
+# Pin version explicitly; the probe does not derive a desktop version from Git
+# refs.
+override_electron_version = "45.2.3"
+enable_electron_extensions = false
+enable_pdf_viewer = false
+node_electron_js2c_target = "//electron/build/runtime:electron_js2c"
+enable_electron_boringssl_legacy = true

@@ -1,0 +1,51 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Sergio Perez <mrsergioperez@gmail.com>
+Subject: feat: allow an AW embedder to handle context menu requests
+
+An optional process-lifetime handler forwards context requests without replacing
+the AW delegate. Unhandled requests retain the existing WebView path.
+
+diff --git a/android_webview/browser/aw_web_contents_delegate.cc b/android_webview/browser/aw_web_contents_delegate.cc
+index 113ed62f81..732c5457b9 100644
+--- a/android_webview/browser/aw_web_contents_delegate.cc
++++ b/android_webview/browser/aw_web_contents_delegate.cc
+@@ -57,10 +57,22 @@ using content::WebContents;
+ 
+ namespace android_webview {
+ namespace {
++AwWebContentsDelegate::ContextMenuHandler g_context_menu_handler = nullptr;
+ AwWebContentsDelegate::DraggableRegionsObserver g_draggable_regions_observer =
+     nullptr;
+ }
+ 
++void AwWebContentsDelegate::SetContextMenuHandlerForEmbedder(ContextMenuHandler handler) {
++  CHECK(handler);
++  CHECK(!g_context_menu_handler);
++  g_context_menu_handler = handler;
++}
++
++bool AwWebContentsDelegate::HandleContextMenu(content::RenderFrameHost& frame,
++                                             const content::ContextMenuParams& params) {
++  return g_context_menu_handler && g_context_menu_handler(frame, params);
++}
++
+ void AwWebContentsDelegate::SetDraggableRegionsObserverForEmbedder(
+     DraggableRegionsObserver observer) {
+   CHECK(observer);
+diff --git a/android_webview/browser/aw_web_contents_delegate.h b/android_webview/browser/aw_web_contents_delegate.h
+index 1d1dc10f84..a9c12bdddc 100644
+--- a/android_webview/browser/aw_web_contents_delegate.h
++++ b/android_webview/browser/aw_web_contents_delegate.h
+@@ -32,6 +32,12 @@ class AwWebContentsDelegate
+       const std::vector<blink::mojom::DraggableRegionPtr>& regions,
+       content::WebContents* contents) override;
+ 
++  using ContextMenuHandler = bool (*)(content::RenderFrameHost&,
++                                     const content::ContextMenuParams&);
++  static void SetContextMenuHandlerForEmbedder(ContextMenuHandler handler);
++  bool HandleContextMenu(content::RenderFrameHost& frame,
++                         const content::ContextMenuParams& params) override;
++
+   void RendererUnresponsive(
+       content::WebContents* source,
+       content::RenderWidgetHost* render_widget_host,

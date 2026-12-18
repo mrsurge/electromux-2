@@ -1,0 +1,44 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Sergio Perez <mrsergioperez@gmail.com>
+Date: Sat, 07 Nov 2026 21:32:38 -0000
+Subject: fix: update fake render widget host pointer lock signature
+
+Electron passes the requesting frame token through WidgetInputHandlerHost
+pointer-lock requests. Update the remaining FakeRenderWidgetHost override
+to match that interface so Chromium Android WebView test support compiles.
+The fake remains a no-op; production pointer-lock behavior is unchanged.
+
+diff --git a/content/public/test/fake_render_widget_host.cc b/content/public/test/fake_render_widget_host.cc
+index 302757a1c7c9d2bdce788589c892de51444cb3ad..1b31530a86a42ca2ed8c434ee4aafdf6715a0c9a 100644
+--- a/content/public/test/fake_render_widget_host.cc
++++ b/content/public/test/fake_render_widget_host.cc
+@@ -119,10 +119,11 @@ void FakeRenderWidgetHost::SetMouseCapture(bool capture) {}
+ void FakeRenderWidgetHost::SetAutoscrollSelectionActiveInMainFrame(
+     bool autoscroll_selection) {}
+ 
+-void FakeRenderWidgetHost::RequestMouseLock(bool from_user_gesture,
+-                                            bool unadjusted_movement,
+-                                            RequestMouseLockCallback callback) {
+-}
++void FakeRenderWidgetHost::RequestMouseLock(
++    const blink::LocalFrameToken& requesting_frame,
++    bool from_user_gesture,
++    bool unadjusted_movement,
++    RequestMouseLockCallback callback) {}
+ 
+ void FakeRenderWidgetHost::AutoscrollStart(const gfx::PointF& position) {}
+ 
+diff --git a/content/public/test/fake_render_widget_host.h b/content/public/test/fake_render_widget_host.h
+index 85cd97be214013842d9ed475e2217bb1e7b6f0cb..bad41e4bd74a31bc7011bb1a53b46694b3d50994 100644
+--- a/content/public/test/fake_render_widget_host.h
++++ b/content/public/test/fake_render_widget_host.h
+@@ -101,7 +101,8 @@ class FakeRenderWidgetHost : public blink::mojom::FrameWidgetHost,
+   void SetMouseCapture(bool capture) override;
+   void SetAutoscrollSelectionActiveInMainFrame(
+       bool autoscroll_selection) override;
+-  void RequestMouseLock(bool from_user_gesture,
++  void RequestMouseLock(const blink::LocalFrameToken& requesting_frame,
++                        bool from_user_gesture,
+                         bool unadjusted_movement,
+                         RequestMouseLockCallback callback) override;
+ 

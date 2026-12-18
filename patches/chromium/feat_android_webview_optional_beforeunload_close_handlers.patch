@@ -1,0 +1,88 @@
+From e589c4f9477c058e9428ec4062b2af84ec3b0cca Mon Sep 17 00:00:00 2001
+From: Sergio Perez <mrsergioperez@gmail.com>
+Date: Fri, 13 Nov 2026 07:12:42 -0600
+Subject: [PATCH] feat: allow managed WebView before-unload and close handling
+
+---
+ .../browser/aw_javascript_dialog_manager.cc   |  7 +++++++
+ .../browser/aw_web_contents_delegate.cc       | 19 +++++++++++++++++++
+ .../browser/aw_web_contents_delegate.h        |  7 +++++++
+ 3 files changed, 33 insertions(+)
+
+diff --git a/android_webview/browser/aw_javascript_dialog_manager.cc b/android_webview/browser/aw_javascript_dialog_manager.cc
+index 59f5968f7c..9cf1e5969b 100644
+--- a/android_webview/browser/aw_javascript_dialog_manager.cc
++++ b/android_webview/browser/aw_javascript_dialog_manager.cc
+@@ -76,6 +76,13 @@ void AwJavaScriptDialogManager::RunBeforeUnloadDialog(
+     content::RenderFrameHost* render_frame_host,
+     bool is_reload,
+     DialogClosedCallback callback) {
++  if (g_embedder_resolver) {
++    if (auto* manager = g_embedder_resolver(web_contents)) {
++      manager->RunBeforeUnloadDialog(web_contents, render_frame_host, is_reload,
++                                     std::move(callback));
++      return;
++    }
++  }
+   AwContentsClientBridge* bridge =
+       AwContentsClientBridge::FromWebContents(web_contents);
+   if (!bridge) {
+diff --git a/android_webview/browser/aw_web_contents_delegate.cc b/android_webview/browser/aw_web_contents_delegate.cc
+index 732c5457b9..96fcf166e3 100644
+--- a/android_webview/browser/aw_web_contents_delegate.cc
++++ b/android_webview/browser/aw_web_contents_delegate.cc
+@@ -58,6 +58,8 @@ using content::WebContents;
+ namespace android_webview {
+ namespace {
+ AwWebContentsDelegate::ContextMenuHandler g_context_menu_handler = nullptr;
++AwWebContentsDelegate::BeforeUnloadHandler g_before_unload_handler = nullptr;
++AwWebContentsDelegate::CloseContentsHandler g_close_contents_handler = nullptr;
+ AwWebContentsDelegate::DraggableRegionsObserver g_draggable_regions_observer =
+     nullptr;
+ }
+@@ -260,7 +262,24 @@ void AwWebContentsDelegate::WebContentsCreated(
+   // Intentionally left empty to override implementation in superclasses.
+ }
+ 
++void AwWebContentsDelegate::SetCloseHandlersForEmbedder(
++    BeforeUnloadHandler before_unload, CloseContentsHandler close) {
++  CHECK(before_unload && close);
++  CHECK(!g_before_unload_handler && !g_close_contents_handler);
++  g_before_unload_handler = before_unload;
++  g_close_contents_handler = close;
++}
++
++void AwWebContentsDelegate::BeforeUnloadFired(WebContents* source, bool proceed,
++                                             bool* proceed_to_fire_unload) {
++  if (g_before_unload_handler &&
++      g_before_unload_handler(source, proceed, proceed_to_fire_unload)) return;
++  web_contents_delegate_android::WebContentsDelegateAndroid::BeforeUnloadFired(
++      source, proceed, proceed_to_fire_unload);
++}
++
+ void AwWebContentsDelegate::CloseContents(WebContents* source) {
++  if (g_close_contents_handler && g_close_contents_handler(source)) return;
+   JNIEnv* env = AttachCurrentThread();
+ 
+   ScopedJavaLocalRef<jobject> java_delegate = GetJavaDelegate(env);
+diff --git a/android_webview/browser/aw_web_contents_delegate.h b/android_webview/browser/aw_web_contents_delegate.h
+index a9c12bdddc..917d3faf76 100644
+--- a/android_webview/browser/aw_web_contents_delegate.h
++++ b/android_webview/browser/aw_web_contents_delegate.h
+@@ -80,6 +80,13 @@ class AwWebContentsDelegate
+                           const GURL& target_url,
+                           content::WebContents* new_contents) override;
+ 
++  // Optional managed-content hooks; false retains the WebView delegate path.
++  using BeforeUnloadHandler = bool (*)(content::WebContents*, bool, bool*);
++  using CloseContentsHandler = bool (*)(content::WebContents*);
++  static void SetCloseHandlersForEmbedder(BeforeUnloadHandler before_unload,
++                                         CloseContentsHandler close);
++  void BeforeUnloadFired(content::WebContents* source, bool proceed,
++                         bool* proceed_to_fire_unload) override;
+   void CloseContents(content::WebContents* source) override;
+   void ActivateContents(content::WebContents* contents) override;
+   void LoadingStateChanged(content::WebContents* source,
+-- 
+2.47.3
+

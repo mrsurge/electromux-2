@@ -1,0 +1,35 @@
+<!doctype html>
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no">
+<title>Second demo window</title>
+<style>:root{color-scheme:light dark}body{background:Canvas;color:CanvasText;font:18px system-ui;padding:24px}button,input{font:inherit;padding:12px}input{box-sizing:border-box;max-width:100%}</style>
+<h1>Second application window</h1>
+<p>This is an independent Electron BrowserWindow. Use the square title button to fill or float, and the bottom-right corner grip to resize a floating window. Push the title bar against the top or bottom edge and hold briefly for a half-screen tiling preview; release to tile. Pull away to cancel. Drag a tiled window to restore its floating size. Your text and counter stay here.</p>
+<p>Long-press this text or select text in the field to open this window’s Electron context menu. It includes editing actions and a nested demo action.</p>
+<p><button id="pinch-lock" aria-pressed="true">Pinch zoom: locked</button></p>
+<script>
+{
+  const button = document.getElementById('pinch-lock');
+  const viewport = document.querySelector('meta[name="viewport"]');
+  const update = locked => {
+    viewport.content = 'width=device-width, initial-scale=1' +
+      (locked ? ', minimum-scale=1, maximum-scale=1, user-scalable=no' : '');
+    document.documentElement.style.touchAction = locked ? 'pan-x pan-y' : 'auto';
+    button.setAttribute('aria-pressed', String(locked));
+    button.textContent = 'Pinch zoom: ' + (locked ? 'locked' : 'unlocked');
+  };
+  button.onclick = () => update(button.getAttribute('aria-pressed') !== 'true');
+  update(true);
+}
+</script>
+<label>Retained text <input placeholder="Type here"></label>
+<p><button id="count">Count 0</button></p>
+<button id="close">Close this window</button>
+<script>
+if (new URLSearchParams(location.search).has('floating')) {
+  document.title = 'Floating demo window';
+  document.querySelector('h1').textContent = 'Floating application window';
+}
+let count = 0;
+document.getElementById('count').onclick = event => { event.target.textContent = 'Count ' + (++count); };
+document.getElementById('close').onclick = () => windowShellDemo.close();
+</script>

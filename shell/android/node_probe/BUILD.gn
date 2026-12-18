@@ -1,0 +1,16 @@
+# Copyright (c) 2026 Electromux contributors. Use of this source code is
+# governed by the MIT license in Electron's root LICENSE file.
+import("//third_party/electron_node/node.gni")
+assert(is_android && target_cpu == "arm64")
+
+# Diagnostic executable only; not a replacement Node backend for the APK.
+executable("node_probe") {
+  sources = [ "node_probe.cc" ]
+  deps = [
+    "//base",
+    "//third_party/electron_node:libnode",
+    "//third_party/electron_node:node_snapshot_stub",
+    "//third_party/zstd:compress",
+  ]
+  ldflags = [ "-Wl,--export-dynamic" ]
+}

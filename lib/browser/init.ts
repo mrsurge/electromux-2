@@ -18,6 +18,11 @@ process.on('uncaughtException', function (error) {
     return;
   }
 
+  if (process.platform === 'android') {
+    console.error(error.stack ?? String(error));
+    return;
+  }
+
   // Show error in GUI.
   // We can't import { dialog } at the top of this file as this file is
   // responsible for setting up the require hook for the "electron" module
@@ -49,14 +54,20 @@ process.exit = ((code: number | string | undefined | null) => {
   app.exit(process.exitCode || 0);
 }) as typeof process.exit;
 
-// Deliver IPC from renderers to ipcMain and friends.
+// Register the original native frame IPC dispatcher on both hosts.
 require('@electron/internal/browser/ipc-dispatch');
 
-// Load the RPC server.
+// Load the original preload-error and process-memory RPC handlers.
 require('@electron/internal/browser/rpc-server');
+
+// Android's guest-view services are not ported yet.
+if (process.platform !== 'android') {
 
 // Load the guest view manager.
 require('@electron/internal/browser/guest-view-manager');
+
+
+}
 
 // The app's package.json has already been found and applied (name, version,
 // desktopName); what is left is the entry script and any v8Flags for it.
@@ -76,8 +87,10 @@ app.setAppPath(appPackage.path);
 // Load protocol module to ensure it is populated on app ready
 require('@electron/internal/browser/api/protocol');
 
+if (process.platform !== 'android') {
 // Load service-worker-main module to ensure it is populated on app ready
 require('@electron/internal/browser/api/service-worker-main');
+}
 
 // Load web-contents module to ensure it is populated on app ready
 require('@electron/internal/browser/api/web-contents');

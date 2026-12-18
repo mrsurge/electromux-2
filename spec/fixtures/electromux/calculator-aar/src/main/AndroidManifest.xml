@@ -1,0 +1,13 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:name=".CalculatorApplication" android:label="Electron Calculator"
+        android:icon="@mipmap/calculator" android:theme="@style/ElectromuxHostTheme" android:usesCleartextTraffic="true">
+        <activity android:name="org.electromux.host.HostActivity" android:exported="true"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

@@ -82,6 +82,7 @@
 #include "shell/browser/net/resolve_host_function.h"
 #include "shell/browser/net/resolve_proxy_helper.h"
 #include "shell/browser/session_preferences.h"
+#include "shell/browser/session_profile_preferences.h"
 #include "shell/common/gin_converters/callback_converter.h"
 #include "shell/common/gin_converters/content_converter.h"
 #include "shell/common/gin_converters/file_path_converter.h"
@@ -559,7 +560,8 @@ Session::Session(v8::Isolate* isolate, ElectronBrowserContext* browser_context)
     : isolate_(isolate),
       network_emulation_token_(base::UnguessableToken::Create()),
       network_emulation_client_id_(base::UnguessableToken::Create()),
-      browser_context_{browser_context} {
+      browser_context_{browser_context},
+      native_browser_context_{browser_context} {
   gin::PerIsolateData* data = gin::PerIsolateData::From(isolate);
   data->AddDisposeObserver(this);
   // Observe DownloadManager to get download notifications.
@@ -585,6 +587,14 @@ Session::Session(v8::Isolate* isolate, ElectronBrowserContext* browser_context)
 #endif
 }
 
+PrefService& Session::ProfilePrefs() {
+  return *browser_context()->prefs();
+}
+
+CookieChangeNotifier& Session::CookieNotifier() {
+  return *browser_context()->cookie_change_notifier();
+}
+
 Session::~Session() {
   Dispose();
 }
@@ -605,30 +615,6 @@ void Session::Dispose() {
     service->SetHunspellObserver(nullptr);
   }
 #endif
-}
-
-void Session::OnDownloadCreated(content::DownloadManager* manager,
-                                download::DownloadItem* item) {
-  if (item->IsSavePackageDownload())
-    return;
-
-  v8::HandleScope handle_scope(isolate_);
-  auto* handle = DownloadItem::FromOrCreate(isolate_, item);
-  v8::Local<v8::Object> handle_object;
-  if (!handle->GetWrapper(isolate_).ToLocal(&handle_object))
-    return;
-  if (item->GetState() == download::DownloadItem::INTERRUPTED)
-    handle->SetSavePath(item->GetTargetFilePath());
-  content::WebContents* web_contents =
-      content::DownloadItemUtils::GetWebContents(item);
-  content::RenderFrameHost* frame =
-      content::DownloadItemUtils::GetRenderFrameHost(item);
-  bool prevent_default =
-      Emit("will-download", handle_object, web_contents, frame);
-  if (prevent_default) {
-    item->Cancel(true);
-    item->Remove();
-  }
 }
 
 #if BUILDFLAG(ENABLE_BUILTIN_SPELLCHECKER)
@@ -661,72 +647,6 @@ v8::Local<v8::Promise> Session::ResolveProxy(gin::Arguments* args) {
   return handle;
 }
 
-v8::Local<v8::Promise> Session::ResolveHost(
-    std::string host,
-    std::optional<network::mojom::ResolveHostParametersPtr> params) {
-  gin_helper::Promise<gin_helper::Dictionary> promise(isolate_);
-  v8::Local<v8::Promise> handle = promise.GetHandle();
-
-  auto fn = base::MakeRefCounted<ResolveHostFunction>(
-      browser_context(), std::move(host),
-      params ? std::move(params.value()) : nullptr,
-      base::BindOnce(
-          [](gin_helper::Promise<gin_helper::Dictionary> promise,
-             int64_t net_error, const std::optional<net::AddressList>& addrs) {
-            if (net_error < 0) {
-              promise.RejectWithErrorMessage(net::ErrorToString(net_error));
-            } else {
-              DCHECK(addrs.has_value() && !addrs->empty());
-
-              v8::HandleScope handle_scope(promise.isolate());
-              auto dict =
-                  gin_helper::Dictionary::CreateEmpty(promise.isolate());
-              dict.Set("endpoints", addrs->endpoints());
-              promise.Resolve(dict);
-            }
-          },
-          std::move(promise)));
-
-  fn->Run();
-
-  return handle;
-}
-
-v8::Local<v8::Promise> Session::GetCacheSize() {
-  gin_helper::Promise<int64_t> promise(isolate_);
-  auto handle = promise.GetHandle();
-
-  browser_context_->GetDefaultStoragePartition()
-      ->GetNetworkContext()
-      ->ComputeHttpCacheSize(
-          base::Time(), base::Time::Max(),
-          base::BindOnce(
-              [](gin_helper::Promise<int64_t> promise, bool is_upper_bound,
-                 int64_t size_or_error) {
-                if (size_or_error < 0) {
-                  promise.RejectWithErrorMessage(
-                      net::ErrorToString(size_or_error));
-                } else {
-                  promise.Resolve(size_or_error);
-                }
-              },
-              std::move(promise)));
-
-  return handle;
-}
-
-v8::Local<v8::Promise> Session::ClearCache() {
-  gin_helper::Promise<void> promise(isolate_);
-  auto handle = promise.GetHandle();
-
-  browser_context_->GetDefaultStoragePartition()
-      ->GetNetworkContext()
-      ->ClearHttpCache(base::Time(), base::Time::Max(), nullptr,
-                       base::BindOnce(gin_helper::Promise<void>::ResolvePromise,
-                                      std::move(promise)));
-
-  return handle;
-}
 
 v8::Local<v8::Promise> Session::ClearStorageData(gin::Arguments* args) {
   v8::Isolate* isolate = args->isolate();
@@ -748,10 +668,6 @@ v8::Local<v8::Promise> Session::ClearStorageData(gin::Arguments* args) {
       base::BindOnce(gin_helper::Promise<void>::ResolvePromise,
                      std::move(promise)));
   return handle;
-}
-
-void Session::FlushStorageData() {
-  browser_context()->GetDefaultStoragePartition()->Flush();
 }
 
 v8::Local<v8::Promise> Session::SetProxy(gin::Arguments* args) {
@@ -813,11 +729,6 @@ v8::Local<v8::Promise> Session::ForceReloadProxyConfig() {
           gin_helper::Promise<void>::ResolvePromise, std::move(promise)));
 
   return handle;
-}
-
-void Session::SetDownloadPath(const base::FilePath& path) {
-  browser_context_->prefs()->SetFilePath(prefs::kDownloadDefaultDirectory,
-                                         path);
 }
 
 void Session::EnableNetworkEmulation(const gin_helper::Dictionary& options) {
@@ -1044,10 +955,6 @@ void Session::SetSSLConfig(network::mojom::SSLConfigPtr config) {
   browser_context_->SetSSLConfig(std::move(config));
 }
 
-bool Session::IsPersistent() {
-  return !browser_context_->IsOffTheRecord();
-}
-
 v8::Local<v8::Promise> Session::GetBlobData(v8::Isolate* isolate,
                                             const std::string& uuid) {
   if (DataPipeHolder* holder = DataPipeHolder::From(isolate, uuid)) {
@@ -1109,80 +1016,6 @@ void Session::CreateInterruptedDownload(const gin_helper::Dictionary& options) {
       &DownloadIdCallback, download_manager, path, url_chain, mime_type, offset,
       length, last_modified, etag,
       base::Time::FromSecondsSinceUnixEpoch(start_time)));
-}
-
-std::string Session::RegisterPreloadScript(gin_helper::ErrorThrower thrower,
-                                           PreloadScript new_preload_script) {
-  auto* prefs = SessionPreferences::FromBrowserContext(browser_context());
-  DCHECK(prefs);
-
-  auto& preload_scripts = prefs->preload_scripts();
-
-  auto it = std::find_if(preload_scripts.begin(), preload_scripts.end(),
-                         [&new_preload_script](const PreloadScript& script) {
-                           return script.id == new_preload_script.id;
-                         });
-
-  if (it != preload_scripts.end()) {
-    thrower.ThrowError(
-        absl::StrFormat("Cannot register preload script with existing ID '%s'",
-                        new_preload_script.id));
-    return "";
-  }
-
-  if (!new_preload_script.file_path.IsAbsolute()) {
-    // Deprecated preload scripts logged error without throwing.
-    if (new_preload_script.deprecated) {
-      LOG(ERROR) << "preload script must have absolute path: "
-                 << new_preload_script.file_path;
-    } else {
-      thrower.ThrowError(
-          absl::StrFormat("Preload script must have absolute path: %s",
-                          new_preload_script.file_path.value()));
-      return "";
-    }
-  }
-
-  if (std::string error; !new_preload_script.ParseUrlPatterns(&error)) {
-    thrower.ThrowError(error);
-    return "";
-  }
-
-  preload_scripts.push_back(std::move(new_preload_script));
-  // A service worker that starts after this point picks up the new preload
-  // automatically — GetServiceWorkerStartupData() rebuilds from
-  // SessionPreferences on every StartWorker.
-  return preload_scripts.back().id;
-}
-
-void Session::UnregisterPreloadScript(gin_helper::ErrorThrower thrower,
-                                      const std::string& script_id) {
-  auto* prefs = SessionPreferences::FromBrowserContext(browser_context());
-  DCHECK(prefs);
-
-  auto& preload_scripts = prefs->preload_scripts();
-
-  // Find the preload script by its ID
-  auto it = std::find_if(preload_scripts.begin(), preload_scripts.end(),
-                         [&script_id](const PreloadScript& script) {
-                           return script.id == script_id;
-                         });
-
-  // If the script is found, erase it from the vector
-  if (it != preload_scripts.end()) {
-    preload_scripts.erase(it);
-    return;
-  }
-
-  // If the script is not found, throw an error
-  thrower.ThrowError(absl::StrFormat(
-      "Cannot unregister preload script with non-existing ID '%s'", script_id));
-}
-
-std::vector<PreloadScript> Session::GetPreloadScripts() const {
-  auto* prefs = SessionPreferences::FromBrowserContext(browser_context());
-  DCHECK(prefs);
-  return prefs->preload_scripts();
 }
 
 /**
@@ -1359,23 +1192,12 @@ v8::Local<v8::Promise> Session::GetSharedDictionaryUsageInfo() {
   return handle;
 }
 
-api::Cookies* Session::Cookies(v8::Isolate* isolate) {
-  if (!cookies_) {
-    cookies_ = Cookies::Create(isolate, browser_context());
-  }
-  return cookies_;
-}
-
 api::Extensions* Session::Extensions(v8::Isolate* isolate) {
 #if BUILDFLAG(ENABLE_ELECTRON_EXTENSIONS)
   if (!extensions_)
     extensions_ = Extensions::Create(isolate, browser_context());
 #endif
   return extensions_.Get();
-}
-
-api::Protocol* Session::Protocol() {
-  return protocol_.Get();
 }
 
 api::ServiceWorkerContext* Session::ServiceWorkerContext() {
@@ -1449,25 +1271,6 @@ void Session::Preconnect(const gin_helper::Dictionary& options,
                      url, num_sockets_to_preconnect));
 }
 
-v8::Local<v8::Promise> Session::CloseAllConnections() {
-  gin_helper::Promise<void> promise(isolate_);
-  auto handle = promise.GetHandle();
-
-  browser_context_->GetDefaultStoragePartition()
-      ->GetNetworkContext()
-      ->CloseAllConnections(base::BindOnce(
-          gin_helper::Promise<void>::ResolvePromise, std::move(promise)));
-
-  return handle;
-}
-
-v8::Local<v8::Value> Session::GetPath(v8::Isolate* isolate) {
-  if (browser_context_->IsOffTheRecord()) {
-    return v8::Null(isolate);
-  }
-  return gin::ConvertToV8(isolate, browser_context_->GetPath());
-}
-
 void Session::SetCodeCachePath(gin::Arguments* args) {
   base::FilePath code_cache_path;
   if (!args->GetNext(&code_cache_path) || !code_cache_path.IsAbsolute()) {
@@ -1478,30 +1281,6 @@ void Session::SetCodeCachePath(gin::Arguments* args) {
   static_cast<content::StoragePartitionImpl*>(storage_partition)
       ->ReinitializeGeneratedCodeCacheContext(
           code_cache_path, 0 /* allows disk_cache to choose the size */);
-}
-
-v8::Local<v8::Promise> Session::ClearCodeCaches(
-    const gin_helper::Dictionary& options) {
-  auto* isolate = JavascriptEnvironment::GetIsolate();
-  gin_helper::Promise<void> promise(isolate);
-  v8::Local<v8::Promise> handle = promise.GetHandle();
-
-  std::set<GURL> url_list;
-  base::RepeatingCallback<bool(const GURL&)> url_matcher = base::NullCallback();
-  if (options.Get("urls", &url_list) && !url_list.empty()) {
-    url_matcher = base::BindRepeating(
-        [](const std::set<GURL>& url_list, const GURL& url) {
-          return url_list.contains(url);
-        },
-        url_list);
-  }
-
-  browser_context_->GetDefaultStoragePartition()->ClearCodeCaches(
-      base::Time(), base::Time::Max(), url_matcher,
-      base::BindOnce(gin_helper::Promise<void>::ResolvePromise,
-                     std::move(promise)));
-
-  return handle;
 }
 
 v8::Local<v8::Value> Session::ClearData(gin::Arguments* const args) {
@@ -1750,20 +1529,7 @@ Session* Session::FromOrCreate(v8::Isolate* isolate,
   auto* session = cppgc::MakeGarbageCollected<Session>(
       isolate->GetCppHeap()->GetAllocationHandle(), isolate, browser_context);
 
-  v8::TryCatch try_catch(isolate);
-  gin_helper::CallMethod(isolate, session, "_init");
-  if (try_catch.HasCaught()) {
-    node::errors::TriggerUncaughtException(isolate, try_catch);
-    return nullptr;
-  }
-
-  v8::Local<v8::Object> wrapper;
-  if (!session->GetWrapper(isolate).ToLocal(&wrapper)) {
-    return nullptr;
-  }
-  App::Get()->EmitWithoutEvent("session-created", wrapper);
-
-  return session;
+  return InitializeNewSession(isolate, session);
 }
 
 // static
@@ -1814,11 +1580,6 @@ Session* Session::FromPath(gin::Arguments* args,
 }
 
 // static
-void Session::New() {
-  gin_helper::ErrorThrower(JavascriptEnvironment::GetIsolate())
-      .ThrowError("Session objects cannot be created with 'new'");
-}
-
 void Session::FillObjectTemplate(v8::Isolate* isolate,
                                  v8::Local<v8::ObjectTemplate> templ) {
   gin::ObjectTemplateBuilder(isolate, GetClassName(), templ)
@@ -1929,6 +1690,7 @@ void Session::OnBeforeMicrotasksRunnerDispose(v8::Isolate* isolate) {
   Dispose();
   weak_factory_.Invalidate();
   browser_context_ = nullptr;
+  native_browser_context_ = nullptr;
   keep_alive_.Clear();
 }
 

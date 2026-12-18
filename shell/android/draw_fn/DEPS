@@ -1,0 +1,7 @@
+include_rules = [
+  "-android_webview",
+  "+android_webview/public/browser",
+  "+electron/shell/android",
+  "+ui/gl/android/scoped_a_native_window.h",
+  "+ui/gl/android/scoped_java_surface.h",
+]

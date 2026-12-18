@@ -1,0 +1,35 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Sergio Perez <mrsergioperez@gmail.com>
+Date: Sun, 08 Nov 2026 12:37:02 -0600
+Subject: build: allow an Android-safe Electron JS2C target
+
+Keep the desktop default while letting Android load shared bootstrap targets
+without pulling Electron desktop UI targets into the build graph.
+
+diff --git a/node.gni b/node.gni
+index 3903e8c27294403de12a91bd33f5380ac4640507..eb40c2f210b9dfd0e859943cdde13125bcd41ebc 100644
+--- a/node.gni
++++ b/node.gni
+@@ -7,6 +7,9 @@ declare_args() {
+   # The location of Node.js in source code tree.
+   node_path = "//third_party/electron_node"
+ 
++  # Electron embedders can select an Android-safe bootstrap build entry.
++  node_electron_js2c_target = "//electron:electron_js2c"
++
+   # The location of V8 - use the one from node's deps by default.
+   node_v8_path = "$node_path/deps/v8"
+ 
+diff --git a/unofficial.gni b/unofficial.gni
+index b9f985f75140a1d3db64b12bad69e47887f8f6aa..4c6c85436fc38e9c553f0b902a54c064f023f4b6 100644
+--- a/unofficial.gni
++++ b/unofficial.gni
+@@ -182,7 +182,7 @@ template("node_gn_build") {
+     public_deps = [
+       "deps/ada",
+       "deps/uv",
+-      "//electron:electron_js2c",
++      node_electron_js2c_target,
+       "deps/simdjson",
+       "$node_v8_path",
+ 

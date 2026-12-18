@@ -3,6 +3,10 @@
 // found in the LICENSE file.
 
 #include "shell/browser/api/electron_api_menu_item.h"
+#if BUILDFLAG(IS_ANDROID)
+#include "shell/android/menu_bridge.h"
+#include "shell/common/gin_converters/value_converter.h"
+#endif
 
 #include <algorithm>
 #include <array>
@@ -233,6 +237,42 @@ bool MenuItem::Init(gin_helper::ErrorThrower thrower,
         wrapper->Set(context, key, value).Check();
     }
   }
+
+#if BUILDFLAG(IS_ANDROID)
+  // Capture presentation metadata once, outside snapshot/command dispatch. This
+  // never consults app getters while serializing live menu sessions.
+  options.Get("id", &android_style_.id);
+  v8::Local<v8::Value> style_value;
+  if (options.Get("presentationHints", &style_value) && !style_value->IsUndefined()) {
+    base::DictValue hints;
+    if (!gin::ConvertFromV8(isolate, style_value, &hints)) {
+      thrower.ThrowTypeError("MenuItem presentationHints must be an object"); return false;
+    }
+    if (const auto* classes = hints.Find("classes")) {
+      if (!classes->is_list() || classes->GetList().size() > 64) {
+        thrower.ThrowTypeError("MenuItem presentationHints.classes must be an array of class names"); return false;
+      }
+      for (const auto& value : classes->GetList()) {
+        if (!value.is_string() || value.GetString().empty() || value.GetString().size() > 256 ||
+            value.GetString().find_first_of(" \t\r\n\f") != std::string::npos) {
+          thrower.ThrowTypeError("MenuItem presentationHints.classes contains an invalid class"); return false;
+        }
+        android_style_.classes.push_back(value.GetString());
+      }
+    }
+    if (const auto* styles = hints.Find("style")) {
+      if (!styles->is_dict() || styles->GetDict().size() > 32) {
+        thrower.ThrowTypeError("MenuItem presentationHints.style must contain CSS strings"); return false;
+      }
+      for (const auto [key, value] : styles->GetDict()) {
+        if (key.size() > 128 || !value.is_string() || value.GetString().size() > 1024) {
+          thrower.ThrowTypeError("MenuItem presentationHints.style contains an invalid value"); return false;
+        }
+        android_style_.style.emplace(key, value.GetString());
+      }
+    }
+  }
+#endif
 
   if (options.Get("role", &role_name_)) {
     role_name_ = base::ToLowerASCII(role_name_);
@@ -484,6 +524,9 @@ void MenuItem::SetChecked(bool checked) {
     return;
   }
   checked_ = checked;
+#if BUILDFLAG(IS_ANDROID)
+  electromux::ScheduleAndroidMenuRefresh();
+#endif
 }
 
 void MenuItem::SetCheckedForRadioGroup() {
@@ -494,6 +537,9 @@ void MenuItem::SetCheckedForRadioGroup() {
     });
   }
   checked_ = true;
+#if BUILDFLAG(IS_ANDROID)
+  electromux::ScheduleAndroidMenuRefresh();
+#endif
 }
 
 void MenuItem::AttachToMenu(Menu* menu, int group_id) {
@@ -623,8 +669,12 @@ void MenuItem::SetterThunk(v8::Local<v8::Name> name,
                            const v8::PropertyCallbackInfo<v8::Boolean>& info) {
   v8::Isolate* isolate = info.GetIsolate();
   MenuItem* self = FromV8(isolate, info.Holder());
-  if (self)
+  if (self) {
     setter(self, isolate, value);
+#if BUILDFLAG(IS_ANDROID)
+    electromux::ScheduleAndroidMenuRefresh();
+#endif
+  }
 }
 
 template <MenuItem::Getter getter, MenuItem::Setter setter>

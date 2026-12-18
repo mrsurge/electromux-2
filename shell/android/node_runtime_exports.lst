@@ -1,0 +1,13 @@
+# Preserve the normal JNI surface and expose only the C Node-API addon ABI.
+{
+  global:
+    ElectromuxRunAsNodeV1;
+    JNI_OnLoad;
+    Java_*;
+    CrashpadHandlerMain;
+    NativeChildProcessService_onCreate;
+    napi_*;
+    node_api_*;
+  local:
+    *;
+};

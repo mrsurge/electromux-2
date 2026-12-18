@@ -12,6 +12,7 @@
 #include "base/functional/callback_forward.h"
 #include "base/values.h"
 #include "content/public/browser/permission_controller_delegate.h"
+#include "shell/browser/permission_check_handler.h"
 
 namespace content {
 class WebContents;
@@ -51,11 +52,7 @@ class ElectronPermissionManager : public content::PermissionControllerDelegate {
                                                       blink::PermissionType,
                                                       StatusCallback,
                                                       const base::Value&)>;
-  using CheckHandler =
-      base::RepeatingCallback<bool(content::WebContents*,
-                                   blink::PermissionType,
-                                   const GURL& requesting_origin,
-                                   const base::Value&)>;
+  using CheckHandler = PermissionCheckHandler;
 
   using DeviceCheckHandler =
       base::RepeatingCallback<bool(const v8::Local<v8::Object>&)>;

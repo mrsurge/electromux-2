@@ -1,0 +1,35 @@
+menu-bar { background-color: #e2e8f0; padding: 2px 4px; }
+menu-panel { background-color: #f8fafc; padding: 6px; border-style: solid; border-width: 1px; border-color: #64748b; border-radius: 12px; }
+menu-item { color: #202124; font-size: 16px; padding: 10px 14px; border-radius: 6px; }
+menu-item.bar { font-weight: 600; }
+menu-item.popup.accent { font-weight: 700; }
+menu-item:focus { background-color: #dbeafe; color: #1e40af; }
+menu-item:active { background-color: #bfdbfe; }
+menu-item:disabled { color: #94a3b8; }
+menu-item:checked { color: #047857; background-color: #d1fae5; }
+menu-separator { background-color: #64748b; }
+#first { color: #7e22ce; }
+@media (prefers-color-scheme: dark) {
+  menu-bar { background-color: #20242c; }
+  menu-panel { background-color: #252a33; border-color: #94a3b8; }
+  menu-item { color: #e5e7eb; }
+  menu-item:focus { background-color: #1e40af; color: white; }
+  menu-item:active { background-color: #1d4ed8; }
+  menu-item:disabled { color: #6b7280; }
+  menu-item:checked { color: #6ee7b7; background-color: #064e3b; }
+  #first { color: #d8b4fe; }
+}
+
+menu-bar {box-shadow:0 2px 3px 0 #0005;}
+menu-panel {box-shadow:0 3px 5px 0 #0007;}
+
+/* Opt-in color state transitions; native layout and ripple stay native. */
+menu-item {transition: background-color 180ms ease-out, color 180ms ease-out;}
+
+menu-item.bar { margin: 1px 3px; box-shadow: 0 1px 2px 0 #0003; }
+menu-item.popup { margin: 2px 4px; }
+menu-item.popup:focus { box-shadow: 0 2px 3px 0 #0005; }
+menu-separator { margin: 4px 8px; box-shadow: 0 1px 2px 0 #0004; }
+
+menu-item.popup { transition: background-color 180ms ease-out, color 180ms ease-out, border-radius 180ms ease-out, box-shadow 180ms ease-out; }
+menu-item.popup:focus { border-radius: 12px; }

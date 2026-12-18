@@ -1,0 +1,31 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Sergio Perez <mrsergioperez@gmail.com>
+Date: Sun, 08 Nov 2026 13:47:55 -0600
+Subject: fix: include Ada standard declarations before use
+
+Import utility, concepts and vector before their declarations are required.
+This makes the vendored amalgamated header self-contained with Chromium's
+modular libc++ without relying on transitive includes.
+
+diff --git a/deps/ada/ada.h b/deps/ada/ada.h
+index dc96fe8343080d447c936a37549d836374154438..bb672e2e46557af0a95564bd093fec3d3a67ec4d 100644
+--- a/deps/ada/ada.h
++++ b/deps/ada/ada.h
+@@ -1748,6 +1748,7 @@ struct url_base {
+ #include <string>
+ #include <string_view>
+ #include <optional>
++#include <utility>
+ 
+ #if ADA_DEVELOPMENT_CHECKS
+ #include <iostream>
+@@ -4514,6 +4515,9 @@ void swap(expected<T, E>& lhs,
+ #endif  // ADA_USE_UNSAFE_STD_REGEX_PROVIDER
+ 
+ #if ADA_INCLUDE_URL_PATTERN
++#include <concepts>
++#include <vector>
++
+ namespace ada::url_pattern_regex {
+ 
+ template <typename T>

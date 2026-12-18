@@ -1,0 +1,8 @@
+<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Picker styling interaction</title>
+<style>:root{color-scheme:light dark}body{font:16px sans-serif}input{display:block;margin:24px 0}</style></head><body>
+<h1>Picker styling interaction</h1><input id="single" type="file" accept=".txt"><input id="multiple" type="file" accept=".txt" multiple>
+<pre id="result"></pre><script>
+window.nativeResult=null;window.fileEvents=[];
+window.openNative=kind=>{window.nativeResult=null;pickerTest.open(kind).then(value=>{window.nativeResult=value;document.querySelector('#result').textContent=JSON.stringify(value)}).catch(error=>{window.nativeResult={error:error.message}});return true};
+for(const input of document.querySelectorAll('input'))for(const kind of ['change','cancel'])input.addEventListener(kind,()=>fileEvents.push({id:input.id,kind,count:input.files.length}));
+</script></body></html>

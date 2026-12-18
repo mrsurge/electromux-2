@@ -44,7 +44,7 @@
 #include "services/network/public/mojom/url_loader_factory.mojom.h"
 #include "services/network/public/mojom/url_response_head.mojom.h"
 #include "shell/browser/api/electron_api_session.h"
-#include "shell/browser/electron_browser_context.h"
+#include "content/public/browser/browser_context.h"
 #include "shell/browser/net/asar/asar_url_loader.h"
 #include "shell/browser/net/node_stream_loader.h"
 #include "shell/common/api/electron_api_url_loader.h"
@@ -506,7 +506,7 @@ mojo::PendingRemote<network::mojom::URLLoaderFactory>
 ElectronURLLoaderFactory::Create(
     ProtocolType type,
     const ProtocolHandler& handler,
-    base::WeakPtr<ElectronBrowserContext> browser_context) {
+    base::WeakPtr<content::BrowserContext> browser_context) {
   mojo::PendingRemote<network::mojom::URLLoaderFactory> pending_remote;
 
   // The ElectronURLLoaderFactory will delete itself when there are no more
@@ -521,7 +521,7 @@ ElectronURLLoaderFactory::Create(
 ElectronURLLoaderFactory::ElectronURLLoaderFactory(
     ProtocolType type,
     const ProtocolHandler& handler,
-    base::WeakPtr<ElectronBrowserContext> browser_context,
+    base::WeakPtr<content::BrowserContext> browser_context,
     mojo::PendingReceiver<network::mojom::URLLoaderFactory> factory_receiver,
     base::SelfDeletingPassKey key)
     : network::SelfDeletingURLLoaderFactory(std::move(factory_receiver), key),
@@ -587,7 +587,7 @@ void ElectronURLLoaderFactory::StartLoading(
     const net::MutableNetworkTrafficAnnotationTag& traffic_annotation,
     mojo::PendingRemote<network::mojom::URLLoaderFactory> target_factory,
     ProtocolType type,
-    base::WeakPtr<ElectronBrowserContext> browser_context,
+    base::WeakPtr<content::BrowserContext> browser_context,
     gin::Arguments* args) {
   // Send network error when there is no argument passed.
   //
@@ -822,7 +822,7 @@ void ElectronURLLoaderFactory::StartLoadingHttp(
     mojo::PendingReceiver<network::mojom::URLLoader> loader,
     const network::ResourceRequest& original_request,
     const net::MutableNetworkTrafficAnnotationTag& traffic_annotation,
-    base::WeakPtr<ElectronBrowserContext> serving_browser_context,
+    base::WeakPtr<content::BrowserContext> serving_browser_context,
     const gin_helper::Dictionary& dict,
     bool tag_response_opaque) {
   // URLPipeLoader forwards the upstream response head, which would drop the
@@ -848,8 +848,8 @@ void ElectronURLLoaderFactory::StartLoadingHttp(
   // Default to the session this protocol handler was registered on when one
   // isn't specified in the response.
   api::Session* session = nullptr;
-  ElectronBrowserContext* browser_context =
-      dict.Get("session", &session) && session ? session->browser_context()
+  content::BrowserContext* browser_context =
+      dict.Get("session", &session) && session ? session->native_browser_context()
                                                : serving_browser_context.get();
   if (!browser_context) {
     mojo::Remote<network::mojom::URLLoaderClient> client_remote(

@@ -1,0 +1,16 @@
+<!doctype html>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TE2 Node filesystem picker</title>
+<style>
+html,body{margin:0;background:var(--card, #111);font:15px system-ui}
+/* Host-page overrides only; the shared TE2 picker retains its desktop geometry. */
+.te-fp-overlay{background:transparent!important;backdrop-filter:none!important}
+.te-fp-dialog{box-sizing:border-box;width:100%!important;height:100dvh;max-height:100dvh!important;box-shadow:none!important}
+</style>
+<body>
+<script src="te2_file_picker.js"></script>
+<script>
+teFilePicker.openFile({title:'TE2 picker · Node filesystem',startPath:'~'})
+  .then(selection=>electromuxPicker.finish(selection))
+  .catch(()=>electromuxPicker.finish(null));
+</script>

@@ -3,6 +3,8 @@
 // found in the LICENSE file.
 
 #include "shell/browser/api/electron_api_web_contents.h"
+#include "shell/common/gin_converters/navigation_entry_converter.h"
+#include "shell/browser/api/web_contents_identity.h"
 
 #include <algorithm>
 #include <cmath>
@@ -309,20 +311,6 @@ struct Converter<WindowOpenDisposition> {
   }
 };
 
-template <>
-struct Converter<content::JavaScriptDialogType> {
-  static v8::Local<v8::Value> ToV8(v8::Isolate* isolate,
-                                   content::JavaScriptDialogType val) {
-    switch (val) {
-      case content::JAVASCRIPT_DIALOG_TYPE_ALERT:
-        return gin::ConvertToV8(isolate, "alert");
-      case content::JAVASCRIPT_DIALOG_TYPE_CONFIRM:
-        return gin::ConvertToV8(isolate, "confirm");
-      case content::JAVASCRIPT_DIALOG_TYPE_PROMPT:
-        return gin::ConvertToV8(isolate, "prompt");
-    }
-  }
-};
 
 template <>
 struct Converter<content::SavePageType> {
@@ -398,65 +386,6 @@ struct Converter<scoped_refptr<content::DevToolsAgentHost>> {
   }
 };
 
-template <>
-struct Converter<content::NavigationEntry*> {
-  static bool FromV8(v8::Isolate* isolate,
-                     v8::Local<v8::Value> val,
-                     content::NavigationEntry** out) {
-    gin_helper::Dictionary dict;
-    if (!gin::ConvertFromV8(isolate, val, &dict))
-      return false;
-
-    std::string url_str;
-    std::string title;
-    std::string encoded_page_state;
-    GURL url;
-
-    if (!dict.Get("url", &url) || !dict.Get("title", &title))
-      return false;
-
-    auto entry = content::NavigationEntry::Create();
-    entry->SetURL(url);
-    entry->SetTitle(base::UTF8ToUTF16(title));
-
-    // Handle optional page state
-    if (dict.Get("pageState", &encoded_page_state)) {
-      std::string decoded_page_state;
-      if (base::Base64Decode(encoded_page_state, &decoded_page_state)) {
-        auto restore_context = content::NavigationEntryRestoreContext::Create();
-
-        auto page_state =
-            blink::PageState::CreateFromEncodedData(decoded_page_state);
-        if (!page_state.IsValid())
-          return false;
-
-        entry->SetPageState(page_state, restore_context.get());
-      }
-    }
-
-    *out = entry.release();
-    return true;
-  }
-
-  static v8::Local<v8::Value> ToV8(v8::Isolate* isolate,
-                                   content::NavigationEntry* entry) {
-    if (!entry) {
-      return v8::Null(isolate);
-    }
-    gin_helper::Dictionary dict = gin_helper::Dictionary::CreateEmpty(isolate);
-    dict.Set("url", entry->GetURL().spec());
-    dict.Set("title", entry->GetTitleForDisplay());
-
-    // Page state saves scroll position and values of any form fields
-    const blink::PageState& page_state = entry->GetPageState();
-    if (page_state.IsValid()) {
-      std::string encoded_data = base::Base64Encode(page_state.ToEncodedData());
-      dict.Set("pageState", encoded_data);
-    }
-
-    return dict.GetHandle();
-  }
-};
 
 }  // namespace gin
 
@@ -754,11 +683,6 @@ std::string_view CopyFromSurfaceErrorToString(
   }
 }
 
-base::IDMap<WebContents*>& GetAllWebContents() {
-  static base::NoDestructor<base::IDMap<WebContents*>> s_all_web_contents;
-  return *s_all_web_contents;
-}
-
 void OnCapturePageDone(gin_helper::Promise<gfx::Image> promise,
                        base::ScopedClosureRunner capture_handle,
                        const content::CopyFromSurfaceResult& result) {
@@ -800,14 +724,6 @@ std::optional<base::TimeDelta> GetCursorBlinkInterval() {
 #endif
   return std::nullopt;
 }
-
-struct UserDataLink : public base::SupportsUserData::Data {
-  explicit UserDataLink(base::WeakPtr<WebContents> contents)
-      : web_contents(contents) {}
-
-  base::WeakPtr<WebContents> web_contents;
-};
-const void* kElectronApiWebContentsKey = &kElectronApiWebContentsKey;
 
 const char kRootName[] = "<root>";
 
@@ -1800,21 +1716,6 @@ void WebContents::OpenURLInNewWebContents(
   target->GetController().LoadURLWithParams(load_params);
 }
 
-void WebContents::BeforeUnloadFired(content::WebContents* tab,
-                                    bool proceed,
-                                    bool* proceed_to_fire_unload) {
-  // Note that Chromium does not emit this for navigations.
-
-  // Only the types a user may be looking at get to veto the unload; every
-  // other type unloads regardless of |proceed|. The event is internal (specs
-  // watch it); preventing it vetoes too.
-  const bool interactive = type_ == Type::kBrowserWindow ||
-                           type_ == Type::kOffScreen ||
-                           type_ == Type::kBrowserView;
-  const bool prevented = Emit("-before-unload-fired", proceed);
-  *proceed_to_fire_unload = !prevented && (proceed || !interactive);
-}
-
 void WebContents::SetContentsBounds(content::WebContents* source,
                                     const gfx::Rect& rect) {
   base::AutoReset<bool> resetter(&is_emitting_event_, true);
@@ -1890,27 +1791,6 @@ bool WebContents::PreHandleMouseEvent(content::WebContents* source,
   return Emit("before-mouse-event", event);
 }
 
-content::KeyboardEventProcessingResult WebContents::PreHandleKeyboardEvent(
-    content::WebContents* source,
-    const input::NativeWebKeyboardEvent& event) {
-  if (exclusive_access_manager_.HandleUserKeyEvent(event))
-    return content::KeyboardEventProcessingResult::HANDLED;
-
-  if (event.GetType() == blink::WebInputEvent::Type::kRawKeyDown ||
-      event.GetType() == blink::WebInputEvent::Type::kKeyUp) {
-    // For backwards compatibility, pretend that `kRawKeyDown` events are
-    // actually `kKeyDown`.
-    input::NativeWebKeyboardEvent tweaked_event(event);
-    if (event.GetType() == blink::WebInputEvent::Type::kRawKeyDown)
-      tweaked_event.SetType(blink::WebInputEvent::Type::kKeyDown);
-    bool prevent_default = Emit("before-input-event", tweaked_event);
-    if (prevent_default) {
-      return content::KeyboardEventProcessingResult::HANDLED;
-    }
-  }
-
-  return content::KeyboardEventProcessingResult::NOT_HANDLED;
-}
 
 void WebContents::ContentsZoomChange(bool zoom_in) {
   Emit("zoom-changed", std::string_view{zoom_in ? "in" : "out"});
@@ -2070,56 +1950,6 @@ void WebContents::RendererResponsive(
     content::WebContents* source,
     content::RenderWidgetHost* render_widget_host) {
   Emit("responsive");
-}
-
-bool WebContents::HandleContextMenu(content::RenderFrameHost& render_frame_host,
-                                    const content::ContextMenuParams& params) {
-  // A WebContents hosting a DevTools frontend directly (e.g. one passed to
-  // webContents.setDevToolsWebContents()) keeps its own delegate, so menu
-  // requests from InspectorFrontendHost.showContextMenuAtPoint() arrive here
-  // instead of at InspectableWebContents. Such requests are recognizable by
-  // carrying menu items in |params.custom_items| or by the kNone source type
-  // (the request is programmatic, not a user gesture). Show them as a native
-  // menu anchored to whichever widget hosts this WebContents; emitting
-  // 'context-menu' would drop the items and leave the frontend waiting for a
-  // selection forever. Ordinary right-clicks in the frontend still emit
-  // 'context-menu' below.
-  if (render_frame_host.GetMainFrame()->GetLastCommittedURL().SchemeIs(
-          content::kChromeDevToolsScheme) &&
-      (!params.custom_items.empty() ||
-       params.source_type == ui::mojom::MenuSourceType::kNone)) {
-    devtools_context_menu_ =
-        std::make_unique<DevToolsContextMenu>(web_contents(), params);
-    devtools_context_menu_->RunMenuAt(
-        views::Widget::GetTopLevelWidgetForNativeView(
-            web_contents()->GetNativeView()));
-    return true;
-  }
-
-  ui::Clipboard::GetForCurrentThread()->ReadAvailableTypes(
-      ui::ClipboardBuffer::kCopyPaste, std::nullopt,
-      base::BindOnce(&WebContents::OnReadAvailableTypes, GetWeakPtr(), params,
-                     render_frame_host.GetGlobalId()));
-
-  return true;
-}
-
-void WebContents::OnReadAvailableTypes(
-    const content::ContextMenuParams& params,
-    content::GlobalRenderFrameHostId render_frame_host_id,
-    std::vector<std::u16string> types) {
-  content::RenderFrameHost* render_frame_host =
-      content::RenderFrameHost::FromID(render_frame_host_id);
-  if (!render_frame_host) {
-    return;
-  }
-
-  ContextMenuParamsWithRenderFrameHost event_data{
-      params,
-      render_frame_host,
-      !types.empty(),
-  };
-  Emit("context-menu", event_data);
 }
 
 void WebContents::FindReply(content::WebContents* web_contents,
@@ -2430,69 +2260,6 @@ void WebContents::RenderViewDeleted(content::RenderViewHost* render_view_host) {
   }
 }
 
-void WebContents::PrimaryMainFrameRenderProcessGone(
-    base::TerminationStatus status) {
-  // This fires while RenderProcessHostImpl is still notifying observers of
-  // the process death. Emit asynchronously so app code (e.g. a synchronous
-  // reload() in the handler) can't re-launch the renderer from inside that
-  // loop, which trips a CHECK in extensions::RendererStartupHelper. The exit
-  // code is captured now because a navigation in the interim could reset it.
-  content::GetUIThreadTaskRunner({})->PostTask(
-      FROM_HERE, base::BindOnce(&WebContents::EmitRenderProcessGone,
-                                weak_factory_.GetWeakPtr(), status,
-                                web_contents()->GetCrashedErrorCode()));
-}
-
-void WebContents::EmitRenderProcessGone(base::TerminationStatus status,
-                                        int exit_code) {
-  v8::Isolate* const isolate = JavascriptEnvironment::GetIsolate();
-  v8::HandleScope handle_scope(isolate);
-  auto details = gin_helper::Dictionary::CreateEmpty(isolate);
-  details.Set("reason", status);
-  details.Set("exitCode", exit_code);
-
-  v8::Local<v8::Object> wrapper;
-  v8::Local<v8::Object> app;
-  if (!GetWrapper(isolate).ToLocal(&wrapper) ||
-      !App::Get()->GetWrapper(isolate).ToLocal(&app)) {
-    return;
-  }
-  v8::Local<v8::Object> event = gin_helper::internal::Event::New(isolate)
-                                    ->GetWrapper(isolate)
-                                    .ToLocalChecked();
-  // app first: it always was the WebContents' first listener. One callback
-  // scope around both emits so that ticks and microtasks run once, after
-  // both, as when one emit nested the other. The WebContents' own listeners
-  // run off the saved wrapper even if an app listener destroyed it, as the
-  // rest of an emit in progress did; nothing of |this| is used from here.
-  node::CallbackScope callback_scope{isolate, wrapper,
-                                     node::async_context{0, 0}};
-  gin_helper::EmitEvent(isolate, app, "render-process-gone", event, wrapper,
-                        details);
-  if (base::Environment::Create()->HasVar("ELECTRON_ENABLE_LOGGING") ||
-      base::CommandLine::ForCurrentProcess()->HasSwitch("enable-logging")) {
-    // A hint for people debugging renderer crashes.
-    v8::Local<v8::Context> context = isolate->GetCurrentContext();
-    v8::Local<v8::Value> console;
-    if (context->Global()
-            ->Get(context, gin::StringToV8(isolate, "console"))
-            .ToLocal(&console) &&
-        console->IsObject()) {
-      gin_helper::CallMethod(
-          isolate, console.As<v8::Object>(), "info",
-          base::StrCat(
-              {"Renderer process ",
-               gin::V8ToString(isolate, gin::ConvertToV8(isolate, status)),
-               " - see "
-               "https://www.electronjs.org/docs/tutorial/"
-               "application-debugging for potential debugging "
-               "information."}));
-    }
-  }
-  gin_helper::EmitEvent(isolate, wrapper, "render-process-gone", event,
-                        details);
-}
-
 void WebContents::MediaStartedPlaying(const MediaPlayerInfo& video_type,
                                       const content::MediaPlayerId& id) {
   Emit("media-started-playing");
@@ -2616,15 +2383,8 @@ void WebContents::DidStopLoading() {
            ->GetProcess()
            ->IsInitializedAndNotDead();
   base::AutoReset<bool> defer(&in_renderer_teardown_, in_renderer_teardown);
-  load_url_promises_.DidStopLoading();
+  load_url_promises_.DidStopLoading(in_renderer_teardown);
   Emit("did-stop-loading");
-}
-
-bool WebContents::PostNavigationInRendererTeardown(base::OnceClosure navigate) {
-  if (!in_renderer_teardown_)
-    return false;
-  content::GetUIThreadTaskRunner({})->PostTask(FROM_HERE, std::move(navigate));
-  return true;
 }
 
 bool WebContents::EmitNavigationEvent(
@@ -2803,34 +2563,6 @@ void WebContents::MaybeSendRendererStartupData(
       navigation_handle->GetOriginToCommit().value_or(url::Origin()));
 }
 
-void WebContents::SendRendererStartupData(content::RenderFrameHost* rfh,
-                                          const GURL& url,
-                                          const url::Origin& origin) {
-  if (!rfh || !rfh->IsRenderFrameLive())
-    return;
-
-  mojom::RendererStartupDataPtr data;
-  {
-    // We're on the UI thread. The asar is mmap'd and offset-indexed so warm
-    // reads are fast; cold reads block briefly. Crucially the renderer is NOT
-    // parked waiting on us here — we haven't sent CommitNavigation yet — so
-    // unlike the old sync IPC handler this can't amplify under contention.
-    ScopedAllowBlockingForElectron allow_blocking;
-    data = renderer_startup_data::BuildForFrame(rfh, url, origin);
-  }
-
-  // GetRemoteAssociatedInterfaces() routes over the same channel as
-  // content.mojom.Frame (the navigation channel), so a push from
-  // ReadyToCommitNavigation is ordered before the CommitNavigation that the
-  // browser sends right after it returns, and a push from HandleNewRenderFrame
-  // is ordered before anything else on the frame. The renderer's
-  // ElectronApiServiceImpl — created in RenderFrameCreated, before any
-  // navigation — will have cached it by the time DidCreateScriptContext fires.
-  mojo::AssociatedRemote<mojom::ElectronFrame> frame_startup;
-  rfh->GetRemoteAssociatedInterfaces()->GetInterface(&frame_startup);
-  frame_startup->SetStartupData(std::move(data));
-}
-
 void WebContents::ReadyToCommitNavigation(
     content::NavigationHandle* navigation_handle) {
   base::AutoReset<bool> resetter(&is_safe_to_delete_, false);
@@ -2939,33 +2671,6 @@ void WebContents::DidFinishNavigation(
                       frame_routing_id);
     }
   }
-}
-
-void WebContents::NotifyPageTitleUpdated(
-    const content::NavigationEntry* entry,
-    bool from_same_document_history_navigation) {
-  std::u16string final_title;
-  bool explicit_set = true;
-  if (entry) {
-    const auto& title = entry->GetTitle();
-    const auto& url = entry->GetURL();
-    if (url.SchemeIsFile() && title.empty()) {
-      final_title = base::UTF8ToUTF16(url.ExtractFileName());
-      explicit_set = false;
-    } else {
-      final_title = title;
-    }
-  } else {
-    final_title = web_contents()->GetTitle();
-  }
-  observers_.Notify(&ExtendedWebContentsObserver::OnPageTitleUpdated,
-                    final_title, explicit_set,
-                    from_same_document_history_navigation);
-  Emit("page-title-updated", final_title, explicit_set);
-}
-
-void WebContents::TitleWasSet(content::NavigationEntry* entry) {
-  NotifyPageTitleUpdated(entry, false);
 }
 
 void WebContents::DidUpdateFaviconURL(
@@ -3122,7 +2827,7 @@ void WebContents::WebContentsDestroyed() {
     guest_delegate_->WillDestroy();
 
   Observe(nullptr);
-  load_url_promises_.DidStopLoading();
+  load_url_promises_.DidStopLoading(true);
   Emit("destroyed");
 }
 
@@ -3264,10 +2969,6 @@ v8::Local<v8::Value> WebContents::Clone(v8::Isolate* isolate) {
   return gin::ConvertToV8(isolate, wrapper);
 }
 
-GURL WebContents::GetURL() const {
-  return web_contents()->GetLastCommittedURL();
-}
-
 v8::Local<v8::Promise> WebContents::LoadURL(gin::Arguments* args,
                                             const std::string& url_string) {
   v8::Local<v8::Promise> promise =
@@ -3363,77 +3064,8 @@ void WebContents::LoadURLWithParams(
   NotifyUserActivation();
 }
 
-// TODO(MarshallOfSound): Figure out what we need to do with post data here, I
-// believe the default behavior when we pass "true" is to phone out to the
-// delegate and then the controller expects this method to be called again with
-// "false" if the user approves the reload.  For now this would result in
-// ".reload()" calls on POST data domains failing silently.  Passing false would
-// result in them succeeding, but reposting which although more correct could be
-// considering a breaking change.
-void WebContents::Reload() {
-  if (PostNavigationInRendererTeardown(
-          base::BindOnce(&WebContents::Reload, GetWeakPtr())))
-    return;
-  web_contents()->GetController().Reload(content::ReloadType::NORMAL,
-                                         /* check_for_repost */ true);
-}
-
-void WebContents::ReloadIgnoringCache() {
-  if (PostNavigationInRendererTeardown(
-          base::BindOnce(&WebContents::ReloadIgnoringCache, GetWeakPtr())))
-    return;
-  web_contents()->GetController().Reload(content::ReloadType::BYPASSING_CACHE,
-                                         /* check_for_repost */ true);
-}
-
-void WebContents::DownloadURL(const GURL& url, gin::Arguments* args) {
-  std::map<std::string, std::string> headers;
-  gin_helper::Dictionary options;
-  if (args->GetNext(&options)) {
-    if (options.Has("headers") && !options.Get("headers", &headers)) {
-      args->ThrowTypeError("Invalid value for headers - must be an object");
-      return;
-    }
-  }
-
-  GURL download_url = url;
-  std::u16string asar_file_name;
-  const bool from_asar =
-      asar::GetExtractedFileURL(url, &download_url, &asar_file_name);
-  std::unique_ptr<download::DownloadUrlParameters> download_params(
-      content::DownloadRequestUtils::CreateDownloadForWebContentsMainFrame(
-          web_contents(), download_url, MISSING_TRAFFIC_ANNOTATION));
-  if (from_asar) {
-    // The suggested name is dropped when a page initiator is set.
-    download_params->set_suggested_name(asar_file_name);
-    download_params->set_initiator(std::nullopt);
-  }
-  for (const auto& [name, value] : headers) {
-    if (base::ToLowerASCII(name) ==
-        base::ToLowerASCII(net::HttpRequestHeaders::kReferer)) {
-      // Setting a Referer header with HTTPS scheme while the download URL's
-      // scheme is HTTP might lead to download failure.
-      download_params->set_referrer(GURL(value));
-      continue;
-    }
-    download_params->add_request_header(name, value);
-  }
-
-  auto* download_manager =
-      web_contents()->GetBrowserContext()->GetDownloadManager();
-  download_manager->DownloadUrl(std::move(download_params));
-}
-
-std::u16string WebContents::GetTitle() const {
-  return web_contents()->GetTitle();
-}
-
 bool WebContents::IsLoading() const {
   return web_contents()->IsLoading();
-}
-
-bool WebContents::IsLoadingMainFrame() const {
-  return web_contents()->ShouldShowLoadingUI();
 }
 
 bool WebContents::IsWaitingForResponse() const {
@@ -3442,156 +3074,6 @@ bool WebContents::IsWaitingForResponse() const {
 
 void WebContents::Stop() {
   web_contents()->Stop();
-}
-
-bool WebContents::CanGoBack() const {
-  return web_contents()->GetController().CanGoBack();
-}
-
-void WebContents::GoBack() {
-  if (PostNavigationInRendererTeardown(
-          base::BindOnce(&WebContents::GoBack, GetWeakPtr())))
-    return;
-  if (CanGoBack())
-    web_contents()->GetController().GoBack();
-}
-
-bool WebContents::CanGoForward() const {
-  return web_contents()->GetController().CanGoForward();
-}
-
-void WebContents::GoForward() {
-  if (PostNavigationInRendererTeardown(
-          base::BindOnce(&WebContents::GoForward, GetWeakPtr())))
-    return;
-  if (CanGoForward())
-    web_contents()->GetController().GoForward();
-}
-
-bool WebContents::CanGoToOffset(int offset) const {
-  return web_contents()->GetController().CanGoToOffset(offset);
-}
-
-void WebContents::GoToOffset(int offset) {
-  if (PostNavigationInRendererTeardown(
-          base::BindOnce(&WebContents::GoToOffset, GetWeakPtr(), offset)))
-    return;
-  if (CanGoToOffset(offset))
-    web_contents()->GetController().GoToOffset(offset);
-}
-
-bool WebContents::CanGoToIndex(int index) const {
-  return index >= 0 && index < GetHistoryLength();
-}
-
-void WebContents::GoToIndex(int index) {
-  if (PostNavigationInRendererTeardown(
-          base::BindOnce(&WebContents::GoToIndex, GetWeakPtr(), index)))
-    return;
-  if (CanGoToIndex(index))
-    web_contents()->GetController().GoToIndex(index);
-}
-
-int WebContents::GetActiveIndex() const {
-  return web_contents()->GetController().GetCurrentEntryIndex();
-}
-
-content::NavigationEntry* WebContents::GetNavigationEntryAtIndex(
-    int index) const {
-  return web_contents()->GetController().GetEntryAtIndex(index);
-}
-
-bool WebContents::RemoveNavigationEntryAtIndex(int index) {
-  if (!CanGoToIndex(index))
-    return false;
-
-  return web_contents()->GetController().RemoveEntryAtIndex(index);
-}
-
-std::vector<content::NavigationEntry*> WebContents::GetHistory() const {
-  const int history_length = GetHistoryLength();
-  auto& controller = web_contents()->GetController();
-
-  // If the history is empty, it contains only one entry and that is
-  // "InitialEntry"
-  if (history_length == 1 && controller.GetEntryAtIndex(0)->IsInitialEntry())
-    return {};
-
-  std::vector<content::NavigationEntry*> history;
-  history.reserve(history_length);
-
-  for (int i = 0; i < history_length; i++)
-    history.push_back(controller.GetEntryAtIndex(i));
-
-  return history;
-}
-
-v8::Local<v8::Promise> WebContents::RestoreHistory(
-    v8::Isolate* isolate,
-    gin_helper::ErrorThrower thrower,
-    int index,
-    const std::vector<v8::Local<v8::Value>>& entries) {
-  // What loadURL() would return for the entry being restored.
-  std::string url;
-  if (index >= 0 && static_cast<size_t>(index) < entries.size() &&
-      entries[index]->IsObject()) {
-    gin::Dictionary(isolate, entries[index].As<v8::Object>()).Get("url", &url);
-  }
-  v8::Local<v8::Promise> promise = load_url_promises_.Add(isolate, url);
-  if (!web_contents()
-           ->GetController()
-           .GetLastCommittedEntry()
-           ->IsInitialEntry()) {
-    thrower.ThrowError(
-        "Cannot restore history on webContents that have previously loaded "
-        "a page.");
-    return promise;
-  }
-
-  auto navigation_entries =
-      std::vector<std::unique_ptr<content::NavigationEntry>>{};
-  navigation_entries.reserve(entries.size());
-
-  blink::UserAgentOverride ua_override;
-  ua_override.ua_string_override = GetUserAgent();
-
-  for (const auto& entry : entries) {
-    content::NavigationEntry* nav_entry = nullptr;
-    if (!gin::Converter<content::NavigationEntry*>::FromV8(isolate, entry,
-                                                           &nav_entry) ||
-        !nav_entry) {
-      // Invalid entry, bail out early
-      thrower.ThrowError(
-          "Failed to restore navigation history: Invalid navigation entry at "
-          "index " +
-          base::NumberToString(index) + ".");
-      return promise;
-    }
-
-    nav_entry->SetIsOverridingUserAgent(
-        !ua_override.ua_string_override.empty());
-    navigation_entries.emplace_back(nav_entry);
-  }
-
-  if (!navigation_entries.empty()) {
-    web_contents()->SetUserAgentOverride(ua_override, false);
-    web_contents()->GetController().Restore(
-        index, content::RestoreType::kRestored, &navigation_entries);
-    web_contents()->GetController().LoadIfNecessary();
-  }
-  return promise;
-}
-
-void WebContents::ClearHistory() {
-  // In some rare cases (normally while there is no real history) we are in a
-  // state where we can't prune navigation entries
-  if (web_contents()->GetController().CanPruneAllButLastCommitted()) {
-    web_contents()->GetController().PruneAllButLastCommitted();
-  }
-}
-
-int WebContents::GetHistoryLength() const {
-  return web_contents()->GetController().GetEntryCount();
 }
 
 const std::string WebContents::GetWebRTCIPHandlingPolicy() const {
@@ -3755,10 +3237,6 @@ void WebContents::SetUserAgent(const std::string& user_agent) {
     ua_override.ua_metadata_override = embedder_support::GetUserAgentMetadata();
 
   web_contents()->SetUserAgentOverride(ua_override, false);
-}
-
-std::string WebContents::GetUserAgent() {
-  return web_contents()->GetUserAgentOverride().ua_string_override;
 }
 
 v8::Local<v8::Promise> WebContents::SavePage(
@@ -3977,15 +3455,6 @@ void WebContents::InspectServiceWorker() {
   }
 }
 
-bool WebContents::ShouldIgnoreMenuShortcutsFor(
-    content::WebContents* const source) {
-  const auto* source_contents = From(source);
-  return source_contents && source_contents->ignore_menu_shortcuts_;
-}
-
-void WebContents::SetIgnoreMenuShortcuts(const bool ignore) {
-  ignore_menu_shortcuts_ = ignore;
-}
 
 void WebContents::SetAudioMuted(bool muted) {
   web_contents()->SetAudioMuted(muted);
@@ -4858,14 +4327,6 @@ v8::Local<v8::Value> WebContents::GetOwnerBrowserWindow(
     return v8::Null(isolate);
 }
 
-v8::Local<v8::Value> WebContents::Session(v8::Isolate* isolate) {
-  v8::Local<v8::Object> wrapper;
-  if (!session_->GetWrapper(isolate).ToLocal(&wrapper)) {
-    return v8::Null(isolate);
-  }
-  return v8::Local<v8::Value>::New(isolate, wrapper);
-}
-
 content::WebContents* WebContents::HostWebContents() const {
   if (!embedder_)
     return nullptr;
@@ -4901,18 +4362,6 @@ v8::Local<v8::Value> WebContents::DevToolsWebContents(v8::Isolate* isolate) {
     return v8::Local<v8::Value>::New(isolate, devtools_web_contents_);
 }
 
-v8::Local<v8::Value> WebContents::Debugger(v8::Isolate* isolate) {
-  if (!debugger_) {
-    debugger_ = electron::api::Debugger::Create(isolate, web_contents());
-  }
-
-  v8::Local<v8::Object> wrapper;
-  if (!debugger_->GetWrapper(isolate).ToLocal(&wrapper)) {
-    return v8::Null(isolate);
-  }
-  return v8::Local<v8::Value>::New(isolate, wrapper);
-}
-
 content::RenderFrameHost* WebContents::MainFrame() {
   return web_contents()->GetPrimaryMainFrame();
 }
@@ -4923,13 +4372,6 @@ content::RenderFrameHost* WebContents::Opener() {
 
 content::RenderFrameHost* WebContents::FocusedFrame() {
   return web_contents()->GetFocusedFrame();
-}
-
-void WebContents::NotifyUserActivation() {
-  content::RenderFrameHost* frame = web_contents()->GetPrimaryMainFrame();
-  if (frame && frame->IsRenderFrameLive())
-    frame->NotifyUserActivation(
-        blink::mojom::UserActivationNotificationType::kInteraction);
 }
 
 void WebContents::SetImageAnimationPolicy(const std::string& new_policy) {
@@ -4970,44 +4412,6 @@ void WebContents::OnInputEvent(const content::RenderWidgetHost& rfh,
   Emit("input-event", event);
 }
 
-void WebContents::RunJavaScriptDialog(content::WebContents* web_contents,
-                                      content::RenderFrameHost* rfh,
-                                      content::JavaScriptDialogType dialog_type,
-                                      const std::u16string& message_text,
-                                      const std::u16string& default_prompt_text,
-                                      DialogClosedCallback callback,
-                                      bool* did_suppress_message) {
-  CHECK_EQ(web_contents, this->web_contents());
-
-  auto* isolate = JavascriptEnvironment::GetIsolate();
-  v8::HandleScope scope(isolate);
-  auto info = gin::DataObjectBuilder(isolate)
-                  .Set("frame", rfh)
-                  .Set("dialogType", dialog_type)
-                  .Set("messageText", message_text)
-                  .Set("defaultPromptText", default_prompt_text)
-                  .Build();
-
-  EmitWithoutEvent("-run-dialog", info,
-                   ResyncFocusAfterDialog(std::move(callback)));
-}
-
-void WebContents::RunBeforeUnloadDialog(content::WebContents* web_contents,
-                                        content::RenderFrameHost* rfh,
-                                        bool is_reload,
-                                        DialogClosedCallback callback) {
-  bool default_prevented = Emit("will-prevent-unload");
-
-  if (pending_unload_url_.has_value() && !default_prevented) {
-    GURL url = std::exchange(pending_unload_url_, std::nullopt).value();
-    EmitDidFailLoad(net::ERR_ABORTED, net::ErrorToShortString(net::ERR_ABORTED),
-                    url, true);
-  }
-
-  ResyncFocusAfterDialog(std::move(callback))
-      .Run(default_prevented, std::u16string());
-}
-
 // While a JavaScript dialog or beforeunload handler blocks the renderer,
 // RenderWidgetHostViewAura ignores focus gains, so a native dialog that hands
 // activation back to the window before its result is delivered leaves the
@@ -5041,15 +4445,6 @@ void WebContents::ResyncViewFocus() {
   }
 }
 #endif
-
-void WebContents::CancelDialogs(content::WebContents* web_contents,
-                                bool reset_state) {
-  auto* isolate = JavascriptEnvironment::GetIsolate();
-  v8::HandleScope scope(isolate);
-  EmitWithoutEvent(
-      "-cancel-dialogs",
-      gin::DataObjectBuilder(isolate).Set("resetState", reset_state).Build());
-}
 
 v8::Local<v8::Promise> WebContents::GetProcessMemoryInfo(gin::Arguments* args) {
   v8::Isolate* isolate = args->isolate();
@@ -5142,10 +4537,6 @@ v8::Local<v8::Promise> WebContents::TakeHeapSnapshot(
   return handle;
 }
 
-void WebContents::Send(gin::Arguments* args) {
-  SendImpl(false, args);
-}
-
 void WebContents::PostMessage(v8::Isolate* isolate,
                               const std::string& channel,
                               v8::Local<v8::Value> message,
@@ -5160,39 +4551,6 @@ void WebContents::PostMessage(v8::Isolate* isolate,
   frame->PostMessage(isolate, channel, message, transfer);
 }
 
-void WebContents::SendInternal(gin::Arguments* args) {
-  SendImpl(true, args);
-}
-
-void WebContents::SendImpl(bool internal, gin::Arguments* args) {
-  v8::Isolate* isolate = args->isolate();
-  std::string channel;
-  electron::SerializedValue message;
-  if (!ReadIPCSendArguments(args, "webContents", &channel, &message))
-    return;
-  content::RenderFrameHost* const rfh = web_contents()->GetPrimaryMainFrame();
-  WebFrameMain* const frame = rfh ? WebFrameMain::From(isolate, rfh) : nullptr;
-  if (!frame) {
-    gin_helper::ErrorThrower(isolate).ThrowTypeError(
-        "webContents has no main frame to send to");
-    return;
-  }
-  frame->DeliverMessage(isolate, internal, "webContents", channel,
-                        std::move(message));
-}
-
-mojom::ElectronFrame* WebContents::MainFrameRenderer(
-    v8::Isolate* isolate,
-    gin_helper::PromiseBase& promise) {
-  content::RenderFrameHost* rfh = web_contents()->GetPrimaryMainFrame();
-  WebFrameMain* frame = rfh ? WebFrameMain::From(isolate, rfh) : nullptr;
-  mojom::ElectronFrame* api = frame ? frame->GetFrameApi() : nullptr;
-  if (!api) {
-    promise.RejectWithErrorMessage(
-        "Render frame was disposed before WebFrameMain could be accessed");
-  }
-  return api;
-}
 
 namespace {
 
@@ -5213,47 +4571,6 @@ base::OnceClosure AckCallback(gin_helper::Promise<void> promise) {
 }
 
 }  // namespace
-
-v8::Local<v8::Promise> WebContents::ExecuteJavaScriptInRenderer(
-    v8::Isolate* isolate,
-    int world_id,
-    const std::vector<gin_helper::Dictionary>& sources,
-    bool has_user_gesture) {
-  gin_helper::Promise<v8::Local<v8::Value>> promise(isolate);
-  v8::Local<v8::Promise> handle = promise.GetHandle();
-
-  std::vector<mojom::ScriptSourcePtr> script_sources;
-  script_sources.reserve(sources.size());
-  for (const auto& source : sources) {
-    auto script = mojom::ScriptSource::New();
-    if (!source.Get("code", &script->code)) {
-      promise.RejectWithErrorMessage("Invalid 'code'");
-      return handle;
-    }
-    source.Get("url", &script->url);
-    script_sources.push_back(std::move(script));
-  }
-
-  if (auto* renderer = MainFrameRenderer(isolate, promise)) {
-    if (has_user_gesture) {
-      // Activate the frame in the browser before the script runs, as
-      // RenderFrameHostImpl::ExecuteJavaScriptForTests() does. The renderer
-      // reports the activation too, but on the frame's channel-associated
-      // interfaces, so a request the script makes on its own Mojo pipe (such
-      // as FileSystemFileHandle.createWritable()) can reach the browser first
-      // and be refused for lacking user activation.
-      static_cast<content::RenderFrameHostImpl*>(
-          web_contents()->GetPrimaryMainFrame())
-          ->UpdateUserActivationState(
-              blink::mojom::UserActivationUpdateType::kNotifyActivation,
-              blink::mojom::UserActivationNotificationType::kWebScriptExec);
-    }
-    renderer->ExecuteJavaScript(
-        world_id, std::move(script_sources), has_user_gesture,
-        WebFrameMain::BindPromiseToReply(std::move(promise)));
-  }
-  return handle;
-}
 
 v8::Local<v8::Promise> WebContents::InsertCSS(gin::Arguments* args,
                                               const std::string& css) {
@@ -5937,13 +5254,6 @@ void WebContents::FillObjectTemplate(v8::Isolate* isolate,
       .Build();
 }
 
-const char* WebContents::GetTypeName() {
-  return GetClassName();
-}
-
-void WebContents::WillBeDestroyed() {
-  ClearWeak();
-}
 
 ElectronBrowserContext* WebContents::GetBrowserContext() const {
   return static_cast<ElectronBrowserContext*>(
@@ -5960,40 +5270,6 @@ gin_helper::Handle<WebContents> WebContents::New(
   return handle;
 }
 
-void WebContents::InitializeJS(v8::Isolate* const isolate) {
-  base::WeakPtr<WebContents> weak_this = GetWeakPtr();
-  v8::HandleScope handle_scope(isolate);
-  v8::Local<v8::Object> wrapper;
-  if (!GetWrapper(isolate).ToLocal(&wrapper))
-    return;
-  // An own data property, so it stays readable after the WebContents is
-  // destroyed.
-  wrapper
-      ->DefineOwnProperty(isolate->GetCurrentContext(),
-                          gin::StringToSymbol(isolate, "id"),
-                          v8::Integer::New(isolate, ID()),
-                          static_cast<v8::PropertyAttribute>(
-                              v8::ReadOnly | v8::DontEnum | v8::DontDelete))
-      .Check();
-  // 'web-contents-created' used to be emitted from inside _init: same scope.
-  node::CallbackScope callback_scope{isolate, wrapper,
-                                     node::async_context{0, 0}};
-  {
-    v8::TryCatch try_catch(isolate);
-    gin_helper::CallMethod(isolate, this, "_init");
-    if (try_catch.HasCaught())
-      node::errors::TriggerUncaughtException(isolate, try_catch);
-  }
-  v8::Local<v8::Object> app;
-  if (!weak_this || !App::Get()->GetWrapper(isolate).ToLocal(&app))
-    return;
-  v8::Local<v8::Object> event = gin_helper::internal::Event::New(isolate)
-                                    ->GetWrapper(isolate)
-                                    .ToLocalChecked();
-  gin::Dictionary(isolate, event).Set("sender", wrapper);
-  gin_helper::EmitEvent(isolate, app, "web-contents-created", event, wrapper);
-}
-
 // static
 gin_helper::Handle<WebContents> WebContents::CreateAndTake(
     v8::Isolate* isolate,
@@ -6006,13 +5282,6 @@ gin_helper::Handle<WebContents> WebContents::CreateAndTake(
 }
 
 // static
-WebContents* WebContents::From(content::WebContents* web_contents) {
-  if (!web_contents)
-    return nullptr;
-  auto* data = static_cast<UserDataLink*>(
-      web_contents->GetUserData(kElectronApiWebContentsKey));
-  return data ? data->web_contents.get() : nullptr;
-}
 
 // static
 gin_helper::Handle<WebContents> WebContents::FromOrCreate(
@@ -6085,19 +5354,8 @@ gin_helper::Handle<WebContents> WebContents::CreateFromWebPreferences(
 }
 
 // static
-WebContents* WebContents::FromID(int32_t id) {
-  return GetAllWebContents().Lookup(id);
-}
 
 // static
-std::list<WebContents*> WebContents::GetWebContentsList() {
-  std::list<WebContents*> list;
-  for (auto iter = base::IDMap<WebContents*>::iterator(&GetAllWebContents());
-       !iter.IsAtEnd(); iter.Advance()) {
-    list.push_back(iter.GetCurrentValue());
-  }
-  return list;
-}
 
 // static
 WebContents* WebContents::GetFocusedWebContents() {
@@ -6119,8 +5377,6 @@ void WebContents::SetDisableDraggableRegions(bool disable) {
 }
 
 // static
-gin::DeprecatedWrapperInfo WebContents::kWrapperInfo = {
-    gin::kEmbedderNativeGin};
 
 }  // namespace electron::api
 
@@ -6130,42 +5386,6 @@ using electron::api::GetAllWebContents;
 using electron::api::WebContents;
 using electron::api::WebFrameMain;
 
-gin_helper::Handle<WebContents> WebContentsFromID(v8::Isolate* isolate,
-                                                  int32_t id) {
-  WebContents* contents = WebContents::FromID(id);
-  return contents ? gin_helper::CreateHandle(isolate, contents)
-                  : gin_helper::Handle<WebContents>();
-}
-
-gin_helper::Handle<WebContents> WebContentsFromFrame(v8::Isolate* isolate,
-                                                     WebFrameMain* web_frame) {
-  content::RenderFrameHost* rfh = web_frame->render_frame_host();
-  content::WebContents* source = content::WebContents::FromRenderFrameHost(rfh);
-  WebContents* contents = WebContents::From(source);
-  return contents ? gin_helper::CreateHandle(isolate, contents)
-                  : gin_helper::Handle<WebContents>();
-}
-
-gin_helper::Handle<WebContents> WebContentsFromDevToolsTargetID(
-    v8::Isolate* isolate,
-    std::string target_id) {
-  auto agent_host = content::DevToolsAgentHost::GetForId(target_id);
-  WebContents* contents =
-      agent_host ? WebContents::From(agent_host->GetWebContents()) : nullptr;
-  return contents ? gin_helper::CreateHandle(isolate, contents)
-                  : gin_helper::Handle<WebContents>();
-}
-
-std::vector<gin_helper::Handle<WebContents>> GetAllWebContentsAsV8(
-    v8::Isolate* isolate) {
-  std::vector<gin_helper::Handle<WebContents>> list;
-  for (auto iter = base::IDMap<WebContents*>::iterator(&GetAllWebContents());
-       !iter.IsAtEnd(); iter.Advance()) {
-    list.push_back(gin_helper::CreateHandle(isolate, iter.GetCurrentValue()));
-  }
-  return list;
-}
-
 void Initialize(v8::Local<v8::Object> exports,
                 v8::Local<v8::Value> unused,
                 v8::Local<v8::Context> context,
@@ -6173,10 +5393,7 @@ void Initialize(v8::Local<v8::Object> exports,
   v8::Isolate* const isolate = electron::JavascriptEnvironment::GetIsolate();
   gin_helper::Dictionary dict{isolate, exports};
   dict.Set("WebContents", WebContents::GetConstructor(isolate, context));
-  dict.SetMethod<&WebContentsFromID>("fromId");
-  dict.SetMethod<&WebContentsFromFrame>("fromFrame");
-  dict.SetMethod<&WebContentsFromDevToolsTargetID>("fromDevToolsTargetId");
-  dict.SetMethod<&GetAllWebContentsAsV8>("getAllWebContents");
+  electron::api::InstallWebContentsLookupBindings(isolate, exports);
 }
 
 }  // namespace

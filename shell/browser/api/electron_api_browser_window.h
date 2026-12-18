@@ -5,6 +5,11 @@
 #ifndef ELECTRON_SHELL_BROWSER_API_ELECTRON_API_BROWSER_WINDOW_H_
 #define ELECTRON_SHELL_BROWSER_API_ELECTRON_API_BROWSER_WINDOW_H_
 
+#include "build/build_config.h"
+#if BUILDFLAG(IS_ANDROID)
+#include "shell/browser/api/electron_api_browser_window_android.h"
+#else
+
 #include <string>
 
 #include "shell/browser/api/electron_api_base_window.h"
@@ -86,5 +91,7 @@ class BrowserWindow : public BaseWindow,
 };
 
 }  // namespace electron::api
+
+#endif  // BUILDFLAG(IS_ANDROID)
 
 #endif  // ELECTRON_SHELL_BROWSER_API_ELECTRON_API_BROWSER_WINDOW_H_

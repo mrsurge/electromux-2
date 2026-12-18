@@ -13,6 +13,7 @@
 #include "build/build_config.h"
 #include "components/prefs/pref_service.h"
 #include "content/public/browser/browser_context.h"
+#include "content/public/browser/web_contents.h"
 #include "electron/buildflags/buildflags.h"
 #include "gin/converter.h"
 #include "gin/dictionary.h"
@@ -21,12 +22,14 @@
 #include "shell/browser/api/electron_api_menu_item.h"
 #include "shell/browser/api/electron_api_web_contents.h"
 #include "shell/browser/browser.h"
+#if !BUILDFLAG(IS_ANDROID)
 #include "shell/browser/electron_browser_context.h"
+#endif
 #include "shell/browser/native_window.h"
 #include "v8/include/v8.h"
 
-#if BUILDFLAG(ENABLE_BUILTIN_SPELLCHECKER)
-#include "components/spellcheck/browser/pref_names.h"
+#if BUILDFLAG(ENABLE_BUILTIN_SPELLCHECKER) && !BUILDFLAG(IS_ANDROID)
+#include "components/spellcheck/browser/pref_names.h"  // nogncheck: desktop-only branch
 #endif
 
 namespace electron::api::menu_roles {
@@ -51,7 +54,7 @@ constexpr bool kIsLinux = false;
 
 constexpr Role kRoles[] = {
     {"about", nullptr, "",
-     (kIsWin || kIsLinux) ? Action::kAbout : Action::kNone},
+     (kIsMac ? Action::kNone : Action::kAbout)},
     {"close", kIsMac ? "Close Window" : "Close", "CommandOrControl+W",
      Action::kClose},
     {"copy", "Copy", "CommandOrControl+C", Action::kCopy, false},
@@ -134,6 +137,7 @@ class SubmenuBuilder {
   Menu* menu_;
 };
 
+#if !BUILDFLAG(IS_ANDROID)
 // The webContents whose open DevTools |web_contents| is, else |web_contents|.
 WebContents* DevToolsOwnerOr(WebContents* web_contents) {
   for (WebContents* candidate : WebContents::GetWebContentsList()) {
@@ -145,7 +149,7 @@ WebContents* DevToolsOwnerOr(WebContents* web_contents) {
   return web_contents;
 }
 
-#if BUILDFLAG(ENABLE_BUILTIN_SPELLCHECKER)
+#if BUILDFLAG(ENABLE_BUILTIN_SPELLCHECKER) && !BUILDFLAG(IS_ANDROID)
 // The focused webContents' session's prefs, else the default session's.
 PrefService* SpellcheckPrefs(WebContents* web_contents) {
   content::BrowserContext* context =
@@ -160,6 +164,8 @@ NativeWindow* FocusedNativeWindow() {
   BaseWindow* window = BaseWindow::GetFocusedWindow();
   return window ? window->window() : nullptr;
 }
+
+#endif
 
 }  // namespace
 
@@ -270,7 +276,7 @@ Menu* DefaultSubmenu(v8::Isolate* isolate, const Role& role) {
 }
 
 bool IsChecked(const Role& role) {
-#if BUILDFLAG(ENABLE_BUILTIN_SPELLCHECKER)
+#if BUILDFLAG(ENABLE_BUILTIN_SPELLCHECKER) && !BUILDFLAG(IS_ANDROID)
   if (role.action == Action::kToggleSpellChecker) {
     return SpellcheckPrefs(WebContents::GetFocusedWebContents())
         ->GetBoolean(spellcheck::prefs::kSpellCheckEnable);
@@ -280,6 +286,24 @@ bool IsChecked(const Role& role) {
 }
 
 std::optional<bool> IsEnabled(const Role& role) {
+#if BUILDFLAG(IS_ANDROID)
+  switch (role.action) {
+    case Action::kNone: {
+      std::string_view id(role.id);
+      if (id.ends_with("menu") || id == "help" || id == "window") return std::nullopt;
+      return false;
+    }
+    case Action::kResetZoom: case Action::kZoomIn: case Action::kZoomOut:
+    case Action::kAbout:
+    case Action::kQuit:
+    case Action::kClose: case Action::kReload:
+    case Action::kForceReload: case Action::kUndo: case Action::kRedo:
+    case Action::kCut: case Action::kCopy: case Action::kPaste:
+    case Action::kPasteAndMatchStyle: case Action::kDelete: case Action::kSelectAll:
+      return std::nullopt;
+    default: return false;
+  }
+#else
   switch (role.action) {
     case Action::kMinimize:
       if (NativeWindow* window = FocusedNativeWindow())
@@ -297,11 +321,44 @@ std::optional<bool> IsEnabled(const Role& role) {
       break;
   }
   return std::nullopt;
+#endif
 }
 
 bool Execute(const Role& role,
              BaseWindow* focused_window,
              WebContents* focused_web_contents) {
+#if BUILDFLAG(IS_ANDROID)
+  if (role.action == Action::kAbout) {
+    Browser::Get()->ShowAboutPanel();
+    return true;
+  }
+  if (role.action == Action::kQuit) {
+    Browser::Get()->Quit();
+    return true;
+  }
+  if (role.action == Action::kClose) {
+    if (!focused_window || !BaseWindow::IsLive(focused_window)) return false;
+    focused_window->window()->Close(); return true;
+  }
+  if (!focused_web_contents || !focused_web_contents->web_contents()) return false;
+  auto* contents = focused_web_contents->web_contents();
+  switch (role.action) {
+    case Action::kResetZoom: focused_web_contents->SetZoomLevel(0); return true;
+    case Action::kZoomIn: focused_web_contents->SetZoomLevel(focused_web_contents->GetZoomLevel() + 0.5); return true;
+    case Action::kZoomOut: focused_web_contents->SetZoomLevel(focused_web_contents->GetZoomLevel() - 0.5); return true;
+    case Action::kReload: focused_web_contents->Reload(); return true;
+    case Action::kForceReload: focused_web_contents->ReloadIgnoringCache(); return true;
+    case Action::kUndo: contents->Undo(); return true;
+    case Action::kRedo: contents->Redo(); return true;
+    case Action::kCut: contents->Cut(); return true;
+    case Action::kCopy: contents->Copy(); return true;
+    case Action::kPaste: contents->Paste(); return true;
+    case Action::kPasteAndMatchStyle: contents->PasteAndMatchStyle(); return true;
+    case Action::kDelete: contents->Delete(); return true;
+    case Action::kSelectAll: contents->SelectAll(); return true;
+    default: return false;
+  }
+#else
   if (role.action == Action::kNone || (kIsMac && !role.non_native_mac))
     return false;
 
@@ -385,7 +442,7 @@ bool Execute(const Role& role,
       wc->SetZoomLevel(wc->GetZoomLevel() - 0.5);
       break;
     case Action::kToggleSpellChecker: {
-#if BUILDFLAG(ENABLE_BUILTIN_SPELLCHECKER)
+#if BUILDFLAG(ENABLE_BUILTIN_SPELLCHECKER) && !BUILDFLAG(IS_ANDROID)
       PrefService* prefs = SpellcheckPrefs(wc);
       prefs->SetBoolean(
           spellcheck::prefs::kSpellCheckEnable,
@@ -397,6 +454,7 @@ bool Execute(const Role& role,
       return false;
   }
   return true;
+#endif
 }
 
 }  // namespace electron::api::menu_roles

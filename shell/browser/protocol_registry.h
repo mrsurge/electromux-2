@@ -10,6 +10,7 @@
 #include <string_view>
 
 #include "base/memory/raw_ptr.h"
+#include "base/functional/callback.h"
 #include "base/memory/scoped_refptr.h"
 #include "content/public/browser/content_browser_client.h"
 #include "shell/browser/net/electron_url_loader_factory.h"
@@ -25,6 +26,9 @@ class ProtocolSource;
 
 class ProtocolRegistry {
  public:
+  // The embedder owns this registry for the lifetime of its native context.
+  explicit ProtocolRegistry(content::BrowserContext* browser_context,
+                            base::RepeatingClosure intercepted_changed = {});
   ~ProtocolRegistry();
 
   static ProtocolRegistry* FromBrowserContext(content::BrowserContext*);
@@ -76,7 +80,8 @@ class ProtocolRegistry {
 
   explicit ProtocolRegistry(ElectronBrowserContext* browser_context);
 
-  const raw_ptr<ElectronBrowserContext> browser_context_;
+  const raw_ptr<content::BrowserContext> browser_context_;
+  base::RepeatingClosure intercepted_changed_;
 
   HandlersMap handlers_;
   HandlersMap intercept_handlers_;

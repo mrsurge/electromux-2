@@ -1,0 +1,74 @@
+From e7224584b8070d8582d610f4b3dc3e6f9e545ef8 Mon Sep 17 00:00:00 2001
+From: Sergio Perez <mrsergioperez@gmail.com>
+Date: Mon, 9 Nov 2026 07:21:26 -0600
+Subject: [PATCH] build: allow WebView embedder permission manager factory
+
+---
+ android_webview/browser/aw_browser_context.cc | 9 +++++++--
+ android_webview/browser/aw_browser_context.h  | 6 +++++-
+ 2 files changed, 12 insertions(+), 3 deletions(-)
+
+diff --git a/android_webview/browser/aw_browser_context.cc b/android_webview/browser/aw_browser_context.cc
+index 3b64889003..371674d885 100644
+--- a/android_webview/browser/aw_browser_context.cc
++++ b/android_webview/browser/aw_browser_context.cc
+@@ -143,7 +143,8 @@ base::FilePath BuildHttpCachePath(const base::FilePath& relative_path) {
+ AwBrowserContext::AwBrowserContext(std::string name,
+                                    base::FilePath relative_path,
+                                    const bool is_default,
+-                                   RegisterEmbedderPrefs register_embedder_prefs)
++                                   RegisterEmbedderPrefs register_embedder_prefs,
++                                   PermissionManagerFactory permission_manager_factory)
+     : name_(std::move(name)),
+       relative_path_(std::move(relative_path)),
+       is_default_(is_default),
+@@ -152,6 +153,7 @@ AwBrowserContext::AwBrowserContext(std::string name,
+       simple_factory_key_(GetPath(), IsOffTheRecord()) {
+   DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
+   TRACE_EVENT("startup", "AwBrowserContext::AwBrowserContext", "name", name_);
++  permission_manager_factory_ = permission_manager_factory;
+ 
+   profile_metrics::SetBrowserProfileType(
+       this, profile_metrics::BrowserProfileType::kRegular);
+@@ -473,7 +475,10 @@ content::SSLHostStateDelegate* AwBrowserContext::GetSSLHostStateDelegate() {
+ 
+ AwPermissionManager* AwBrowserContext::GetPermissionControllerDelegate() {
+   if (!permission_manager_.get()) {
+-    permission_manager_ = std::make_unique<AwPermissionManager>(*this);
++    permission_manager_ = permission_manager_factory_
++                              ? permission_manager_factory_(*this)
++                              : std::make_unique<AwPermissionManager>(*this);
++    CHECK(permission_manager_);
+   }
+   return permission_manager_.get();
+ }
+diff --git a/android_webview/browser/aw_browser_context.h b/android_webview/browser/aw_browser_context.h
+index de88cac890..5cf6d1a64f 100644
+--- a/android_webview/browser/aw_browser_context.h
++++ b/android_webview/browser/aw_browser_context.h
+@@ -81,10 +81,13 @@ class AwBrowserContext : public content::BrowserContext,
+   // Optional native embedder registration, run before the profile PrefService
+   // is created. Returned keys use the existing persistent profile store.
+   using RegisterEmbedderPrefs = std::vector<std::string> (*)(PrefRegistrySimple*);
++  using PermissionManagerFactory =
++      std::unique_ptr<AwPermissionManager> (*)(AwBrowserContext&);
+   explicit AwBrowserContext(std::string name,
+                             base::FilePath relative_path,
+                             bool is_default,
+-                            RegisterEmbedderPrefs register_embedder_prefs = nullptr);
++                            RegisterEmbedderPrefs register_embedder_prefs = nullptr,
++                            PermissionManagerFactory permission_manager_factory = nullptr);
+ 
+   AwBrowserContext(const AwBrowserContext&) = delete;
+   AwBrowserContext& operator=(const AwBrowserContext&) = delete;
+@@ -318,6 +321,7 @@ class AwBrowserContext : public content::BrowserContext,
+   std::unique_ptr<PrefService> user_pref_service_;
+   std::unique_ptr<AwSSLHostStateDelegate> ssl_host_state_delegate_;
+   std::unique_ptr<AwPermissionManager> permission_manager_;
++  PermissionManagerFactory permission_manager_factory_ = nullptr;
+   std::unique_ptr<content::ClientHintsControllerDelegate>
+       client_hints_controller_delegate_;
+   std::unique_ptr<content::OriginTrialsControllerDelegate>
+-- 
+2.47.3
+

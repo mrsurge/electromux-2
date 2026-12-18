@@ -4,6 +4,10 @@
 
 #include "electron/shell/renderer/electron_api_service_impl.h"
 
+#if BUILDFLAG(IS_ANDROID)
+#include "third_party/blink/renderer/platform/weborigin/kurl.h"  // nogncheck
+#endif
+
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -11,7 +15,9 @@
 #include "gin/converter.h"
 #include "mojo/public/cpp/platform/platform_handle.h"
 #include "mojo/public/cpp/system/platform_handle.h"
+#if !BUILDFLAG(IS_ANDROID)
 #include "shell/common/api/electron_api_shared_texture.h"
+#endif
 #include "shell/common/gin_converters/blink_converter.h"
 #include "shell/common/gin_converters/serialized_value_converter.h"
 #include "shell/common/gin_helper/dictionary.h"
@@ -210,6 +216,12 @@ void ElectronApiServiceImpl::Message(bool internal,
   v8::HandleScope handle_scope(isolate);
 
   v8::Local<v8::Context> context = renderer_client_->GetContext(frame, isolate);
+#if BUILDFLAG(IS_ANDROID)
+  // A managed AW document may have no preload realm, or may be releasing it.
+  // Sending a message must never create privileges or enter an empty context.
+  if (context.IsEmpty())
+    return;
+#endif
   v8::Context::Scope context_scope(context);
 
   v8::Local<v8::Value> args = gin::ConvertToV8(isolate, arguments);
@@ -279,7 +291,12 @@ void ElectronApiServiceImpl::ExecuteJavaScript(
   web_sources.reserve(sources.size());
   for (const auto& source : sources) {
     web_sources.emplace_back(blink::WebString::FromUtf16(source->code),
+#if BUILDFLAG(IS_ANDROID)
+        blink::WebURL(blink::KURL(blink::String::FromUtf8(
+            GURL(source->url).possibly_invalid_spec()))));
+#else
                              blink::WebURL(GURL(source->url)));
+#endif
   }
   frame->RequestExecuteScript(
       world_id, web_sources,
@@ -333,6 +350,7 @@ void ElectronApiServiceImpl::SetVisualZoomLevelLimits(
   std::move(callback).Run();
 }
 
+#if !BUILDFLAG(IS_ANDROID)
 namespace {
 
 // release() of the object handed to the shared texture receiver: releases the
@@ -507,5 +525,15 @@ void ElectronApiServiceImpl::ReceiveSharedTexture(
       context, v8::Undefined(isolate), static_cast<int>(argv.size()),
       argv.data());
 }
+
+#else
+void ElectronApiServiceImpl::ReceiveSharedTexture(
+    electron::SerializedValue transfer, const std::string& texture_id,
+    electron::SerializedValue args, ReceiveSharedTextureCallback callback) {
+  std::move(callback).Run(false, electron::SerializedValue(),
+                          "Shared textures are not supported on Android");
+}
+
+#endif
 
 }  // namespace electron

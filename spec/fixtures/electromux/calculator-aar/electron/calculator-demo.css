@@ -1,0 +1,11 @@
+:root { color-scheme: light dark; --page:#eee; --panel:#fff; --ink:#222; --key:#e0e0e0; --accent:#6200ee; --secondary:#00695c; }
+@media (prefers-color-scheme:dark) {
+  :root { --page:#202124; --panel:#303134; --ink:#f4f4f4; --key:#424348; --accent:#bb86fc; --secondary:#70d5c6; }
+}
+body { background:var(--page); color:var(--ink); font-family:Roboto,system-ui,sans-serif; accent-color:var(--accent); }
+h1,h2 { color:var(--accent); }
+button,input,select,textarea { color:var(--ink); background:var(--key); border:0; border-radius:5px; font:inherit; }
+button { padding:.45em .75em; }
+button:disabled { opacity:.55; }
+button:focus-visible,input:focus-visible,select:focus-visible { outline:2px solid var(--secondary); }
+a { color:var(--secondary); }

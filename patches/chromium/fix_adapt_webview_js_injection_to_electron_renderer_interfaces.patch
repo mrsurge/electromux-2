@@ -1,0 +1,61 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Sergio Perez <mrsergioperez@gmail.com>
+Date: Sat, 07 Nov 2026 23:22:19 -0000
+Subject: fix: adapt WebView JS injection to Electron renderer interfaces
+
+Electron passes the V8 isolate into script-context teardown and adds an
+optional raw script-result callback. Update the Android WebView injection
+component to accept the supplied isolate and opt out of raw results,
+retaining its existing converted-result callback and binding cleanup.
+
+diff --git a/components/js_injection/renderer/js_binding.cc b/components/js_injection/renderer/js_binding.cc
+index d224e4b75da514f63df2de9fc82bf53627a33f75..f9cb82ef245cfff6b0d0faeced8e741f8b33a98a 100644
+--- a/components/js_injection/renderer/js_binding.cc
++++ b/components/js_injection/renderer/js_binding.cc
+@@ -12,6 +12,7 @@
+ 
+ #include "base/check_op.h"
+ #include "base/compiler_specific.h"
++#include "base/functional/callback_helpers.h"
+ #include "base/strings/string_util.h"
+ #include "components/js_injection/common/interfaces.mojom.h"
+ #include "components/js_injection/renderer/js_communication.h"
+@@ -267,6 +268,7 @@ void JsBinding::OnExecuteJavaScript(const std::u16string& javascript,
+             }
+           },
+           wants_result, std::move(callback)),
++      base::NullCallback(),
+       blink::BackForwardCacheAware::kAllow,
+       wants_result
+           ? blink::mojom::WantResultOption::kWantResultDateAndRegExpAllowed
+diff --git a/components/js_injection/renderer/js_communication.cc b/components/js_injection/renderer/js_communication.cc
+index 3d0a39318e9e5647059543c6e7b30321af4cace0..909dcdfe17eaeedac80a997e2e4cde11e5db05c3 100644
+--- a/components/js_injection/renderer/js_communication.cc
++++ b/components/js_injection/renderer/js_communication.cc
+@@ -224,10 +224,9 @@ void JsCommunication::DidClearWindowObject() {
+   }
+ }
+ 
+-void JsCommunication::WillReleaseScriptContext(v8::Local<v8::Context> context,
++void JsCommunication::WillReleaseScriptContext(v8::Isolate* isolate,
++                                               v8::Local<v8::Context> context,
+                                                int32_t world_id) {
+-  v8::Isolate* isolate =
+-      render_frame()->GetWebFrame()->GetAgentGroupScheduler()->Isolate();
+   v8::HandleScope handle_scope(isolate);
+   for (const auto& js_binding : js_bindings_) {
+     if (js_binding && js_binding->world_id() == world_id) {
+diff --git a/components/js_injection/renderer/js_communication.h b/components/js_injection/renderer/js_communication.h
+index f4ba6af4599c17e63425dc82d7190327a7ee7f1f..67fccb46b264cbc7084ff82a0f316d889c162d1f 100644
+--- a/components/js_injection/renderer/js_communication.h
++++ b/components/js_injection/renderer/js_communication.h
+@@ -48,7 +48,8 @@ class JsCommunication
+ 
+   // RenderFrameObserver implementation
+   void DidClearWindowObject() override;
+-  void WillReleaseScriptContext(v8::Local<v8::Context> context,
++  void WillReleaseScriptContext(v8::Isolate* isolate,
++                                v8::Local<v8::Context> context,
+                                 int32_t world_id) override;
+   void OnDestruct() override;
+ 

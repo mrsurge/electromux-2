@@ -36,13 +36,19 @@ template <typename T>
 class PendingReceiver;
 }  // namespace mojo
 
+namespace content {
+class BrowserContext;
+}
+
 namespace electron {
+
+inline constexpr uint32_t kBypassCustomProtocolHandlers = 1 << 30;
 
 namespace api {
 class SimpleURLLoaderWrapper;
 }
 
-class ElectronBrowserContext;
+
 
 // Old Protocol API can only serve one type of response for one scheme.
 enum class ProtocolType {
@@ -124,7 +130,7 @@ class ElectronURLLoaderFactory : public network::SelfDeletingURLLoaderFactory {
   static mojo::PendingRemote<network::mojom::URLLoaderFactory> Create(
       ProtocolType type,
       const ProtocolHandler& handler,
-      base::WeakPtr<ElectronBrowserContext> browser_context);
+      base::WeakPtr<content::BrowserContext> browser_context);
 
   // network::mojom::URLLoaderFactory:
   void CreateLoaderAndStart(
@@ -145,7 +151,7 @@ class ElectronURLLoaderFactory : public network::SelfDeletingURLLoaderFactory {
       const net::MutableNetworkTrafficAnnotationTag& traffic_annotation,
       mojo::PendingRemote<network::mojom::URLLoaderFactory> target_factory,
       ProtocolType type,
-      base::WeakPtr<ElectronBrowserContext> browser_context,
+      base::WeakPtr<content::BrowserContext> browser_context,
       gin::Arguments* args);
 
   // disable copy
@@ -155,7 +161,7 @@ class ElectronURLLoaderFactory : public network::SelfDeletingURLLoaderFactory {
   ElectronURLLoaderFactory(
       ProtocolType type,
       const ProtocolHandler& handler,
-      base::WeakPtr<ElectronBrowserContext> browser_context,
+      base::WeakPtr<content::BrowserContext> browser_context,
       mojo::PendingReceiver<network::mojom::URLLoaderFactory> factory_receiver,
       base::SelfDeletingPassKey key);
 
@@ -184,7 +190,7 @@ class ElectronURLLoaderFactory : public network::SelfDeletingURLLoaderFactory {
       mojo::PendingReceiver<network::mojom::URLLoader> loader,
       const network::ResourceRequest& original_request,
       const net::MutableNetworkTrafficAnnotationTag& traffic_annotation,
-      base::WeakPtr<ElectronBrowserContext> browser_context,
+      base::WeakPtr<content::BrowserContext> browser_context,
       const gin_helper::Dictionary& dict,
       bool tag_response_opaque);
   static void StartLoadingRelay(
@@ -207,7 +213,7 @@ class ElectronURLLoaderFactory : public network::SelfDeletingURLLoaderFactory {
 
   ProtocolType type_;
   ProtocolHandler handler_;
-  base::WeakPtr<ElectronBrowserContext> browser_context_;
+  base::WeakPtr<content::BrowserContext> browser_context_;
 };
 
 }  // namespace electron

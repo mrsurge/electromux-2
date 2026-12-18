@@ -1,0 +1,9 @@
+{
+  "status": "Frozen pre-accent/icon/metadata style reference for a future framework-exercising project",
+  "baseCommit": "fb402d262563107431af4d026da9016bd0ef5204",
+  "note": "Captured validated but uncommitted picker-row slice as currently reviewed; JSON is exact permanent-demo hints, CSS is the corresponding richer regression stylesheet, not an identical rendering. Do not update this snapshot as defaults evolve.",
+  "sha256": {
+    "presentation-hints.json": "654a54bed3151a87064b1acd0f0076e7426519f8bfc1615660887b23257444ff",
+    "native.css": "4c2daf09fc3e9d0f42a606060d5fac27bed80a946ff8d6bab54b9d442cfa3174"
+  }
+}

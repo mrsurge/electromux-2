@@ -46,6 +46,7 @@ class ElectronSandboxedRendererClient : public RendererClientBase {
   void RenderFrameCreated(content::RenderFrame*) override;
   void RunScriptsAtDocumentStart(content::RenderFrame* render_frame) override;
   void RunScriptsAtDocumentEnd(content::RenderFrame* render_frame) override;
+#if !BUILDFLAG(IS_ANDROID)
   void WillEvaluateServiceWorkerOnWorkerThread(
       blink::WebServiceWorkerContextProxy* context_proxy,
       v8::Isolate* const isolate,
@@ -60,6 +61,7 @@ class ElectronSandboxedRendererClient : public RendererClientBase {
       const GURL& service_worker_scope,
       const GURL& script_url,
       const blink::ServiceWorkerToken& service_worker_token) override;
+#endif
 
  private:
   void EmitProcessEvent(content::RenderFrame* render_frame,

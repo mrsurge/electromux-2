@@ -6,6 +6,8 @@
 
 #include <utility>
 
+#include "build/build_config.h"
+
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/render_process_host.h"
 #include "content/public/browser/web_contents.h"
@@ -52,6 +54,12 @@ void ElectronApiIPCHandlerImpl::Message(bool internal,
   if (session && session->Get()) {
     v8::Isolate* isolate = electron::JavascriptEnvironment::GetIsolate();
     v8::HandleScope handle_scope(isolate);
+#if BUILDFLAG(IS_ANDROID)
+    // AW does not keep Electron's browser context entered around Mojo dispatch.
+    v8::Context::Scope context_scope(
+        session->Get()->GetWrapper(isolate).ToLocalChecked()
+            ->GetCreationContextChecked(isolate));
+#endif
     auto* event = MakeIPCEvent(isolate, session->Get(), internal);
     if (!event)
       return;
@@ -71,6 +79,12 @@ void ElectronApiIPCHandlerImpl::Invoke(bool internal,
   if (session && session->Get()) {
     v8::Isolate* isolate = electron::JavascriptEnvironment::GetIsolate();
     v8::HandleScope handle_scope(isolate);
+#if BUILDFLAG(IS_ANDROID)
+    // AW does not keep Electron's browser context entered around Mojo dispatch.
+    v8::Context::Scope context_scope(
+        session->Get()->GetWrapper(isolate).ToLocalChecked()
+            ->GetCreationContextChecked(isolate));
+#endif
     auto* event =
         MakeIPCEvent(isolate, session->Get(), internal, std::move(callback));
     if (!event)
@@ -90,6 +104,12 @@ void ElectronApiIPCHandlerImpl::ReceivePostMessage(
   if (session && session->Get()) {
     v8::Isolate* isolate = electron::JavascriptEnvironment::GetIsolate();
     v8::HandleScope handle_scope(isolate);
+#if BUILDFLAG(IS_ANDROID)
+    // AW does not keep Electron's browser context entered around Mojo dispatch.
+    v8::Context::Scope context_scope(
+        session->Get()->GetWrapper(isolate).ToLocalChecked()
+            ->GetCreationContextChecked(isolate));
+#endif
     auto* event = MakeIPCEvent(isolate, session->Get(), false);
     if (!event)
       return;
@@ -114,6 +134,12 @@ void ElectronApiIPCHandlerImpl::MessageSync(bool internal,
   if (session && session->Get()) {
     v8::Isolate* isolate = electron::JavascriptEnvironment::GetIsolate();
     v8::HandleScope handle_scope(isolate);
+#if BUILDFLAG(IS_ANDROID)
+    // AW does not keep Electron's browser context entered around Mojo dispatch.
+    v8::Context::Scope context_scope(
+        session->Get()->GetWrapper(isolate).ToLocalChecked()
+            ->GetCreationContextChecked(isolate));
+#endif
     auto* event =
         MakeIPCEvent(isolate, session->Get(), internal, std::move(callback));
     if (!event)
@@ -134,6 +160,12 @@ void ElectronApiIPCHandlerImpl::MessageHost(
   if (session && session->Get()) {
     v8::Isolate* isolate = electron::JavascriptEnvironment::GetIsolate();
     v8::HandleScope handle_scope(isolate);
+#if BUILDFLAG(IS_ANDROID)
+    // AW does not keep Electron's browser context entered around Mojo dispatch.
+    v8::Context::Scope context_scope(
+        session->Get()->GetWrapper(isolate).ToLocalChecked()
+            ->GetCreationContextChecked(isolate));
+#endif
     auto* event = MakeIPCEvent(isolate, session->Get(), false);
     if (!event)
       return;
@@ -175,6 +207,16 @@ api::IpcMainEvent* ElectronApiIPCHandlerImpl::MakeIPCEvent(
     return {};
   }
 
+#if BUILDFLAG(IS_ANDROID)
+  auto* frame = GetRenderFrameHost();
+  if (!frame || !frame->IsRenderFrameLive() ||
+      !api_web_contents->CanUseAndroidFrameApi(frame)) {
+    gin_helper::internal::ReplyChannel::SendError(
+        isolate, std::move(callback), "Android frame is not authorized for IPC");
+    return {};
+  }
+#endif
+
   v8::Local<v8::Object> wrapper;
   if (!api_web_contents->GetWrapper(isolate).ToLocal(&wrapper)) {
     // We must always invoke the callback if present.
@@ -191,6 +233,13 @@ api::IpcMainEvent* ElectronApiIPCHandlerImpl::MakeIPCEvent(
 void ElectronApiIPCHandlerImpl::Create(
     content::RenderFrameHost* frame_host,
     mojo::PendingAssociatedReceiver<mojom::ElectronApiIPC> receiver) {
+#if BUILDFLAG(IS_ANDROID)
+  auto* contents = api::WebContents::From(
+      content::WebContents::FromRenderFrameHost(frame_host));
+  if (!contents || !frame_host->IsRenderFrameLive() ||
+      !contents->CanUseAndroidFrameApi(frame_host))
+    return;
+#endif
   new ElectronApiIPCHandlerImpl(frame_host, std::move(receiver));
 }
 }  // namespace electron

@@ -1,0 +1,71 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Sergio Perez <mrsergioperez@gmail.com>
+Date: Tue, 10 Nov 2026 06:43:58 GMT
+Subject: feat: allow an AW embedder to observe draggable regions
+
+Retain AW delegate ownership and behavior. An optional process-lifetime hook
+forwards the existing primary-frame drag-region notification to an embedder,
+which owns window authorization and presentation. Unconfigured WebView is
+unchanged.
+
+diff --git a/android_webview/browser/aw_web_contents_delegate.cc b/android_webview/browser/aw_web_contents_delegate.cc
+index e822f14e98bc6f10177334273bbe221c651e08ba..113ed62f8167bfff750dfd880a42b84b8d9c0034 100644
+--- a/android_webview/browser/aw_web_contents_delegate.cc
++++ b/android_webview/browser/aw_web_contents_delegate.cc
+@@ -56,6 +56,24 @@ using content::GlobalRenderFrameHostId;
+ using content::WebContents;
+ 
+ namespace android_webview {
++namespace {
++AwWebContentsDelegate::DraggableRegionsObserver g_draggable_regions_observer =
++    nullptr;
++}
++
++void AwWebContentsDelegate::SetDraggableRegionsObserverForEmbedder(
++    DraggableRegionsObserver observer) {
++  CHECK(observer);
++  CHECK(!g_draggable_regions_observer);
++  g_draggable_regions_observer = observer;
++}
++
++void AwWebContentsDelegate::DraggableRegionsChanged(
++    const std::vector<blink::mojom::DraggableRegionPtr>& regions,
++    content::WebContents* contents) {
++  if (g_draggable_regions_observer)
++    g_draggable_regions_observer(contents, regions);
++}
+ 
+ AwWebContentsDelegate::AwWebContentsDelegate(
+     JNIEnv* env,
+diff --git a/android_webview/browser/aw_web_contents_delegate.h b/android_webview/browser/aw_web_contents_delegate.h
+index 797a2cc54f22ff223d232377a5eb966fd4fbd10b..1d1dc10f84d87d9d0fea2b00da1755c2de22647b 100644
+--- a/android_webview/browser/aw_web_contents_delegate.h
++++ b/android_webview/browser/aw_web_contents_delegate.h
+@@ -5,7 +5,10 @@
+ #ifndef ANDROID_WEBVIEW_BROWSER_AW_WEB_CONTENTS_DELEGATE_H_
+ #define ANDROID_WEBVIEW_BROWSER_AW_WEB_CONTENTS_DELEGATE_H_
+ 
++#include <vector>
++
+ #include "base/memory/scoped_refptr.h"
++#include "third_party/blink/public/mojom/page/draggable_region.mojom-forward.h"
+ #include "components/embedder_support/android/delegate/web_contents_delegate_android.h"
+ 
+ namespace android_webview {
+@@ -19,6 +22,16 @@ class AwWebContentsDelegate
+   AwWebContentsDelegate(JNIEnv* env, const jni_zero::JavaRef<jobject>& obj);
+   ~AwWebContentsDelegate() override;
+ 
++  // Optional process-lifetime observer; AW remains the WebContents delegate.
++  using DraggableRegionsObserver = void (*)(
++      content::WebContents*,
++      const std::vector<blink::mojom::DraggableRegionPtr>&);
++  static void SetDraggableRegionsObserverForEmbedder(
++      DraggableRegionsObserver observer);
++  void DraggableRegionsChanged(
++      const std::vector<blink::mojom::DraggableRegionPtr>& regions,
++      content::WebContents* contents) override;
++
+   void RendererUnresponsive(
+       content::WebContents* source,
+       content::RenderWidgetHost* render_widget_host,

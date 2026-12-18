@@ -29,6 +29,9 @@ struct Converter<base::TerminationStatus> {
         return gin::ConvertToV8(isolate, "still-running");
       case base::TERMINATION_STATUS_LAUNCH_FAILED:
         return gin::ConvertToV8(isolate, "launch-failed");
+#if BUILDFLAG(IS_ANDROID)
+      case base::TERMINATION_STATUS_OOM_PROTECTED:
+#endif
       case base::TERMINATION_STATUS_OOM:
         return gin::ConvertToV8(isolate, "oom");
 #if BUILDFLAG(IS_WIN)

@@ -295,9 +295,14 @@ gin::WrapperInfo Cookies::kWrapperInfo =
     electron::MakeWrapperInfo(electron::kElectronCookies);
 
 Cookies::Cookies(ElectronBrowserContext* browser_context)
+    : Cookies(browser_context, *browser_context->cookie_change_notifier()) {}
+
+Cookies::Cookies(content::BrowserContext* browser_context,
+                 CookieChangeNotifier& notifier)
     : browser_context_{browser_context} {
+  CHECK_EQ(notifier.browser_context(), browser_context);
   cookie_change_subscription_ =
-      browser_context_->cookie_change_notifier()->RegisterCookieChangeCallback(
+      notifier.RegisterCookieChangeCallback(
           base::BindRepeating(&Cookies::OnCookieChanged,
                               base::Unretained(this)));
 }
@@ -462,8 +467,16 @@ void Cookies::OnCookieChanged(const net::CookieChangeInfo& change) {
 // static
 Cookies* Cookies::Create(v8::Isolate* isolate,
                          ElectronBrowserContext* browser_context) {
+  return Create(isolate, browser_context,
+                *browser_context->cookie_change_notifier());
+}
+
+// static
+Cookies* Cookies::Create(v8::Isolate* isolate,
+                         content::BrowserContext* browser_context,
+                         CookieChangeNotifier& notifier) {
   return cppgc::MakeGarbageCollected<Cookies>(
-      isolate->GetCppHeap()->GetAllocationHandle(), browser_context);
+      isolate->GetCppHeap()->GetAllocationHandle(), browser_context, notifier);
 }
 
 gin::ObjectTemplateBuilder Cookies::GetObjectTemplateBuilder(

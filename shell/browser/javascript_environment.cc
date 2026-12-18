@@ -20,6 +20,9 @@
 #include "base/thread_annotations.h"
 #include "electron/snapshot_checksum.h"
 #include "gin/array_buffer.h"
+#if BUILDFLAG(IS_ANDROID)
+#include "gin/public/cppgc.h"
+#endif
 #include "gin/per_isolate_data.h"
 #include "gin/public/isolate_holder.h"
 #include "gin/v8_initializer.h"
@@ -270,6 +273,9 @@ v8::Isolate* JavascriptEnvironment::Initialize(
       tracing_controller, gin::V8Platform::Get()->GetPageAllocator());
 
   v8::V8::InitializePlatform(platform_.get());
+#if BUILDFLAG(IS_ANDROID)
+  gin::InitializeCppgcFromV8Platform();
+#endif
   gin::IsolateHolder::Initialize(
       gin::IsolateHolder::kNonStrictMode,
       gin::ArrayBufferAllocator::SharedInstance(),

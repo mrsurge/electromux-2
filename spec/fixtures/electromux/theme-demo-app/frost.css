@@ -1,0 +1,3 @@
+.theme-owner { background-image:radial-gradient(ellipse at 90% 30%,#69acc447,transparent 52%),radial-gradient(ellipse at 12% 72%,#7391b73b,transparent 60%); background-attachment:fixed; }
+#theme-panel,#theme-toggle { background:var(--menu); backdrop-filter:blur(9px) saturate(130%); box-shadow:inset 0 1px #ffffff45,0 3px 12px #142a3b50; }
+.theme-workspace { padding-block-start:7rem; }

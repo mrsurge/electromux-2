@@ -12,7 +12,7 @@
 #include "content/public/renderer/content_renderer_client.h"
 #include "electron/buildflags/buildflags.h"
 
-#if BUILDFLAG(ENABLE_BUILTIN_SPELLCHECKER)
+#if BUILDFLAG(ENABLE_BUILTIN_SPELLCHECKER) && !BUILDFLAG(IS_ANDROID)
 #include "services/service_manager/public/cpp/binder_registry.h"
 #include "services/service_manager/public/cpp/local_interface_provider.h"
 
@@ -40,7 +40,7 @@ class ElectronExtensionsRendererClient;
 #endif
 
 class RendererClientBase : public content::ContentRendererClient
-#if BUILDFLAG(ENABLE_BUILTIN_SPELLCHECKER)
+#if BUILDFLAG(ENABLE_BUILTIN_SPELLCHECKER) && !BUILDFLAG(IS_ANDROID)
     ,
                            public service_manager::LocalInterfaceProvider
 #endif
@@ -51,7 +51,7 @@ class RendererClientBase : public content::ContentRendererClient
 
   static RendererClientBase* Get();
 
-#if BUILDFLAG(ENABLE_BUILTIN_SPELLCHECKER)
+#if BUILDFLAG(ENABLE_BUILTIN_SPELLCHECKER) && !BUILDFLAG(IS_ANDROID)
   // service_manager::LocalInterfaceProvider implementation.
   void GetInterface(const std::string& name,
                     mojo::ScopedMessagePipeHandle interface_pipe) override;
@@ -109,7 +109,7 @@ class RendererClientBase : public content::ContentRendererClient
                          v8::Local<v8::Context> context,
                          content::RenderFrame* render_frame) const;
 
-#if BUILDFLAG(ENABLE_BUILTIN_SPELLCHECKER)
+#if BUILDFLAG(ENABLE_BUILTIN_SPELLCHECKER) && !BUILDFLAG(IS_ANDROID)
   SpellCheck* GetSpellCheck() { return spellcheck_.get(); }
 #endif
 
@@ -188,7 +188,7 @@ class RendererClientBase : public content::ContentRendererClient
   // An increasing ID used for identifying an V8 context in this process.
   int64_t next_context_id_ = 0;
 
-#if BUILDFLAG(ENABLE_BUILTIN_SPELLCHECKER)
+#if BUILDFLAG(ENABLE_BUILTIN_SPELLCHECKER) && !BUILDFLAG(IS_ANDROID)
   std::unique_ptr<SpellCheck> spellcheck_;
 #endif
 };

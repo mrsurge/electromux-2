@@ -3,6 +3,7 @@
 // found in the LICENSE file.
 
 #include "shell/browser/electron_browser_context.h"
+#include "shell/browser/session_profile_preferences.h"
 
 #include <algorithm>
 #include <memory>
@@ -105,6 +106,11 @@
 using content::BrowserThread;
 
 namespace electron {
+
+ProtocolRegistry::ProtocolRegistry(ElectronBrowserContext* browser_context)
+    : ProtocolRegistry(static_cast<content::BrowserContext*>(browser_context),
+          base::BindRepeating(&ElectronBrowserContext::InterceptedProtocolsChanged,
+                              base::Unretained(browser_context))) {}
 
 namespace {
 
@@ -459,13 +465,9 @@ void ElectronBrowserContext::InitPrefs() {
   auto registry = base::MakeRefCounted<PrefRegistrySimple>();
 #endif
 
-  registry->RegisterFilePathPref(prefs::kSelectFileLastDirectory,
-                                 base::FilePath());
   base::FilePath download_dir;
   base::PathService::Get(chrome::DIR_DEFAULT_DOWNLOADS, &download_dir);
-  registry->RegisterFilePathPref(prefs::kDownloadDefaultDirectory,
-                                 download_dir);
-  registry->RegisterDictionaryPref(prefs::kDevToolsFileSystemPaths);
+  RegisterSessionProfilePrefs(registry.get(), download_dir);
   InspectableWebContents::RegisterPrefs(registry.get());
   MediaDeviceIDSalt::RegisterPrefs(registry.get());
   ZoomLevelDelegate::RegisterPrefs(registry.get());

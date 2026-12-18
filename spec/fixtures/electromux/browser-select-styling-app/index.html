@@ -1,0 +1,23 @@
+<!doctype html><title>Native dropdown test</title><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><style>:root{color-scheme:light dark}body{font:18px system-ui;padding:16px;background:Canvas;color:CanvasText}select{font:inherit;padding:12px;max-width:100%}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style><h1>Native select CSS</h1><p>Single and multiple Chromium popups. Test disabled options/groups, Unicode, Back/cancel, long-list scrolling, and light/dark.</p><p><label>Single selection<br><select id="browser-single">
+  <option value="alpha" selected>Alpha</option>
+  <option value="blocked" disabled>Disabled option</option>
+  <optgroup label="Available options"><option value="beta">Beta</option><option value="gamma">Gamma</option><option value="unicode">Unicode · café 日本語</option></optgroup>
+  <optgroup label="Disabled group" disabled><option value="unavailable">Unavailable group option</option></optgroup>
+</select></label></p>
+<p><label>Multiple selection<br><select id="browser-multiple" multiple size="1">
+  <option value="alpha" selected>Alpha</option>
+  <option value="blocked" disabled>Disabled option</option>
+  <optgroup label="Available options"><option value="beta">Beta</option><option value="gamma" selected>Gamma</option><option value="unicode">Unicode · café 日本語</option></optgroup>
+  <optgroup label="Disabled group" disabled><option value="unavailable">Unavailable group option</option></optgroup>
+</select></label></p>
+<p>Multiple selection starts with Alpha and Gamma. Confirm changes with OK; Cancel or Back must preserve the previous selection.</p>
+<p id="browser-select-result" aria-live="polite">No selection changes yet. Results below are acknowledged by the Electron main process over IPC.</p>
+<p><label>Long list <select id="long-list"></select></label></p><pre id="readout">No changes</pre><script>
+const long=document.getElementById('long-list');
+for(let i=0;i<80;i++)long.add(new Option('Entry '+i+' · café 日本語',String(i)));
+window.events=[];
+for(const select of document.querySelectorAll('select'))for(const type of ['input','change'])select.addEventListener(type,async event=>{
+ const result={id:select.id,type,trusted:event.isTrusted,values:[...select.selectedOptions].map(o=>o.value)};
+ events.push(result);document.getElementById('readout').textContent=JSON.stringify(await selectFixture.result(result),null,2);
+});
+</script>

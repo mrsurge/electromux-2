@@ -1,0 +1,5 @@
+// Generated from the pinned Chromium checkout, without requiring a JVM.
+#ifndef ELECTRON_SHELL_ANDROID_NODE_CLI_VERSION_H_
+#define ELECTRON_SHELL_ANDROID_NODE_CLI_VERSION_H_
+#define ELECTROMUX_CHROME_VERSION "@MAJOR@.@MINOR@.@BUILD@.@PATCH@"
+#endif  // ELECTRON_SHELL_ANDROID_NODE_CLI_VERSION_H_

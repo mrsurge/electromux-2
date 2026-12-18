@@ -1,0 +1,6 @@
+{
+  "name": "electromux-slate-theme-demo",
+  "version": "1.0.0",
+  "main": "main.cjs",
+  "electromux": { "stylesheet": "slate-native.css" }
+}

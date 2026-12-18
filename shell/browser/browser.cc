@@ -69,13 +69,7 @@ Browser::~Browser() {
   WindowList::RemoveObserver(this);
 }
 
-void Browser::AddObserver(BrowserObserver* obs) {
-  observers_.AddObserver(obs);
-}
 
-void Browser::RemoveObserver(BrowserObserver* obs) {
-  observers_.RemoveObserver(obs);
-}
 
 // static
 Browser* Browser::Get() {
@@ -83,27 +77,6 @@ Browser* Browser::Get() {
 }
 
 // static
-bool Browser::IsValidProtocolScheme(const std::string& scheme) {
-  // RFC 3986 Section 3.1:
-  // scheme = ALPHA *( ALPHA / DIGIT / "+" / "-" / "." )
-  if (scheme.empty()) {
-    LOG(ERROR) << "Protocol scheme must not be empty";
-    return false;
-  }
-  if (!base::IsAsciiAlpha(scheme[0])) {
-    LOG(ERROR) << "Protocol scheme must start with an ASCII letter";
-    return false;
-  }
-  for (size_t i = 1; i < scheme.size(); ++i) {
-    const char c = scheme[i];
-    if (!base::IsAsciiAlpha(c) && !base::IsAsciiDigit(c) && c != '+' &&
-        c != '-' && c != '.') {
-      LOG(ERROR) << "Protocol scheme contains invalid character: '" << c << "'";
-      return false;
-    }
-  }
-  return true;
-}
 
 #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX)
 void Browser::Focus(gin::Arguments* args) {
@@ -117,19 +90,6 @@ void Browser::Focus(gin::Arguments* args) {
 }
 #endif
 
-void Browser::Quit() {
-  if (is_quitting_)
-    return;
-
-  is_quitting_ = HandleBeforeQuit();
-  if (!is_quitting_)
-    return;
-
-  if (electron::WindowList::IsEmpty())
-    NotifyAndShutdown();
-  else
-    electron::WindowList::CloseAllWindows();
-}
 
 void Browser::Exit(gin::Arguments* args) {
   int code = 0;
@@ -234,38 +194,8 @@ void Browser::Activate(bool has_visible_windows) {
   observers_.Notify(&BrowserObserver::OnActivate, has_visible_windows);
 }
 
-void Browser::WillFinishLaunching() {
-  observers_.Notify(&BrowserObserver::OnWillFinishLaunching);
-}
 
-void Browser::DidFinishLaunching(base::DictValue launch_info) {
-  // Make sure the userData directory is created.
-  ScopedAllowBlockingForElectron allow_blocking;
-  base::FilePath user_data;
-  if (base::PathService::Get(chrome::DIR_USER_DATA, &user_data)) {
-    base::CreateDirectoryAndGetError(user_data, nullptr);
-#if BUILDFLAG(IS_WIN)
-    base::SetExtraNoExecuteAllowedPath(chrome::DIR_USER_DATA);
-#endif
-  }
 
-  is_ready_ = true;
-  if (ready_promise_)
-    ready_promise_->Resolve();
-
-  for (BrowserObserver& observer : observers_)
-    observer.OnFinishLaunching(launch_info.Clone());
-}
-
-v8::Local<v8::Value> Browser::WhenReady(v8::Isolate* isolate) {
-  if (!ready_promise_) {
-    ready_promise_ = std::make_unique<gin_helper::Promise<void>>(isolate);
-    if (is_ready()) {
-      ready_promise_->Resolve();
-    }
-  }
-  return ready_promise_->GetHandle();
-}
 
 void Browser::OnAccessibilitySupportChanged() {
   observers_.Notify(&BrowserObserver::OnAccessibilitySupportChanged);
@@ -286,42 +216,9 @@ void Browser::SetMainMessageLoopQuitClosure(base::OnceClosure quit_closure) {
     quit_main_message_loop_ = std::move(quit_closure);
 }
 
-void Browser::NotifyAndShutdown() {
-  if (is_shutdown_)
-    return;
 
-  bool prevent_default = false;
-  observers_.Notify(&BrowserObserver::OnWillQuit, &prevent_default);
-  if (prevent_default) {
-    is_quitting_ = false;
-    return;
-  }
 
-  Shutdown();
-}
 
-bool Browser::HandleBeforeQuit() {
-  bool prevent_default = false;
-  observers_.Notify(&BrowserObserver::OnBeforeQuit, &prevent_default);
-  return !prevent_default;
-}
-
-void Browser::OnWindowCloseCancelled(NativeWindow* window) {
-  if (is_quitting_)
-    // Once a beforeunload handler has prevented the closing, we think the quit
-    // is cancelled too.
-    is_quitting_ = false;
-}
-
-void Browser::OnWindowAllClosed() {
-  if (is_exiting_) {
-    Shutdown();
-  } else if (is_quitting_) {
-    NotifyAndShutdown();
-  } else {
-    observers_.Notify(&BrowserObserver::OnWindowAllClosed);
-  }
-}
 
 #if BUILDFLAG(IS_MAC)
 void Browser::NewWindowForTab() {

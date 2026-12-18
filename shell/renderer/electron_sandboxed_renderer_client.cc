@@ -18,7 +18,9 @@
 #include "shell/renderer/electron_api_service_impl.h"
 #include "shell/renderer/electron_render_frame_observer.h"
 #include "shell/renderer/preload_environment.h"
+#if !BUILDFLAG(IS_ANDROID)
 #include "shell/renderer/preload_realm_context.h"
+#endif
 #include "shell/renderer/preload_utils.h"
 #include "shell/renderer/service_worker_data.h"
 #include "third_party/blink/public/common/web_preferences/web_preferences.h"
@@ -31,7 +33,9 @@ namespace electron {
 namespace {
 
 // Data which only lives on the service worker's thread
+#if !BUILDFLAG(IS_ANDROID)
 constinit thread_local ServiceWorkerData* service_worker_data = nullptr;
+#endif
 
 }  // namespace
 
@@ -178,6 +182,7 @@ void ElectronSandboxedRendererClient::EmitProcessEvent(
   preload_environment::EmitProcessEvent(context, event_name);
 }
 
+#if !BUILDFLAG(IS_ANDROID)
 void ElectronSandboxedRendererClient::WillEvaluateServiceWorkerOnWorkerThread(
     blink::WebServiceWorkerContextProxy* context_proxy,
     v8::Isolate* const v8_isolate,
@@ -221,5 +226,7 @@ void ElectronSandboxedRendererClient::
       context, service_worker_version_id, service_worker_scope, script_url,
       service_worker_token);
 }
+
+#endif
 
 }  // namespace electron

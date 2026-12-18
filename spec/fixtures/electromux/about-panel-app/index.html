@@ -1,0 +1,7 @@
+<!doctype html><meta name="color-scheme" content="light dark"><title>About panel qualification</title>
+<h1>About panel qualification</h1>
+<button onclick="show('default')">Default About</button>
+<button onclick="show('custom')">Custom About</button>
+<button onclick="show('role')">About menu role</button>
+<pre id="result"></pre>
+<script>async function show(kind){result.textContent=JSON.stringify(await aboutTest.show(kind));}</script>

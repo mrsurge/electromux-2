@@ -20,9 +20,13 @@ class AddressList;
 struct ResolveErrorInfo;
 }  // namespace net
 
+namespace content {
+class BrowserContext;
+}
+
 namespace electron {
 
-class ElectronBrowserContext;
+
 
 class ResolveHostFunction
     : public base::RefCountedThreadSafe<ResolveHostFunction>,
@@ -31,7 +35,7 @@ class ResolveHostFunction
   using ResolveHostCallback = base::OnceCallback<
       void(int64_t, const std::optional<net::AddressList>& resolved_addresses)>;
 
-  explicit ResolveHostFunction(ElectronBrowserContext* browser_context,
+  explicit ResolveHostFunction(content::BrowserContext* browser_context,
                                std::string host,
                                network::mojom::ResolveHostParametersPtr params,
                                ResolveHostCallback callback);
@@ -61,7 +65,7 @@ class ResolveHostFunction
   mojo::Receiver<network::mojom::ResolveHostClient> receiver_{this};
 
   // Weak Ref
-  raw_ptr<ElectronBrowserContext> browser_context_;
+  raw_ptr<content::BrowserContext> browser_context_;
   std::string host_;
   network::mojom::ResolveHostParametersPtr params_;
   ResolveHostCallback callback_;

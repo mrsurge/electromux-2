@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="ElectromuxPickerPopupSpinner" parent="android:Widget.Material.Spinner">
+        <item name="android:popupElevation">0dp</item>
+    </style>
+    <style name="ElectromuxHostTheme" parent="android:Theme.Material.NoActionBar">
+        <item name="android:colorAccent">@color/electromux_default_accent</item>
+        <item name="android:colorControlActivated">@color/electromux_default_accent</item>
+        <item name="android:colorControlHighlight">@color/electromux_default_control_highlight</item>
+        <item name="android:colorActivatedHighlight">@color/electromux_default_selection_highlight</item>
+        <item name="android:textColorHighlight">@color/electromux_default_selection_highlight</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+    </style>
+</resources>

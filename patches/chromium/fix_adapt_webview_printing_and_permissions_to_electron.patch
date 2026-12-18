@@ -1,0 +1,79 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Sergio Perez <mrsergioperez@gmail.com>
+Date: Sat, 07 Nov 2026 23:32:01 -0000
+Subject: fix: adapt WebView printing and permissions to Electron
+
+Pass empty print settings to retain the existing WebView default-print
+path after Electron extends PrintRequestedPages. Explicitly deny the
+Electron-only permission types in WebView status/request dispatch and
+perform no cancellation for those immediately denied permissions. Keep
+exhaustive switches rather than suppressing warnings or granting new
+capabilities. This reference embedder does not implement Electron APIs.
+
+diff --git a/android_webview/browser/aw_permission_manager.cc b/android_webview/browser/aw_permission_manager.cc
+index 98a66976ba8dd60b586bc64ebcd5a63954cbf3e9..5b830d258582199b7df0e464a9d18b2ed12c96b6 100644
+--- a/android_webview/browser/aw_permission_manager.cc
++++ b/android_webview/browser/aw_permission_manager.cc
+@@ -389,6 +389,13 @@ void AwPermissionManager::RequestPermissionsFromCurrentDocument(
+             permissions[i],
+             content::PermissionResult(PermissionStatus::GRANTED));
+         break;
++      case PermissionType::DEPRECATED_SYNC_CLIPBOARD_READ:
++      case PermissionType::FILE_SYSTEM:
++      case PermissionType::ELECTRON_FULLSCREEN:
++      case PermissionType::HID:
++      case PermissionType::OPEN_EXTERNAL:
++      case PermissionType::SERIAL:
++      case PermissionType::USB:
+       case PermissionType::AUDIO_CAPTURE:
+       case PermissionType::VIDEO_CAPTURE:
+       case PermissionType::NOTIFICATIONS:
+@@ -571,6 +578,13 @@ PermissionStatus AwPermissionManager::GetPermissionStatusInternal(
+       // These permissions are always forwarded to the app to handle.
+       return PermissionStatus::ASK;
+ 
++    case blink::PermissionType::DEPRECATED_SYNC_CLIPBOARD_READ:
++    case blink::PermissionType::FILE_SYSTEM:
++    case blink::PermissionType::ELECTRON_FULLSCREEN:
++    case blink::PermissionType::HID:
++    case blink::PermissionType::OPEN_EXTERNAL:
++    case blink::PermissionType::SERIAL:
++    case blink::PermissionType::USB:
+     case blink::PermissionType::AR:
+     case blink::PermissionType::AUTOMATIC_FULLSCREEN:
+     case blink::PermissionType::BACKGROUND_FETCH:
+@@ -766,6 +780,13 @@ void AwPermissionManager::CancelPermissionRequest(int request_id) {
+         NOTIMPLEMENTED() << "CancelPermission not implemented for "
+                          << static_cast<int>(permission);
+         break;
++      case PermissionType::DEPRECATED_SYNC_CLIPBOARD_READ:
++      case PermissionType::FILE_SYSTEM:
++      case PermissionType::ELECTRON_FULLSCREEN:
++      case PermissionType::HID:
++      case PermissionType::OPEN_EXTERNAL:
++      case PermissionType::SERIAL:
++      case PermissionType::USB:
+       case PermissionType::MIDI:
+       case PermissionType::SENSORS:
+       case PermissionType::WAKE_LOCK_SCREEN:
+diff --git a/android_webview/browser/aw_print_manager.cc b/android_webview/browser/aw_print_manager.cc
+index ddef7eceb1c49cd078c94cd4a344f82a61061599..a503c5281f05c3cb362a2e5e111f901d38f45383 100644
+--- a/android_webview/browser/aw_print_manager.cc
++++ b/android_webview/browser/aw_print_manager.cc
+@@ -16,6 +16,7 @@
+ #include "base/memory/ref_counted_memory.h"
+ #include "base/task/task_traits.h"
+ #include "base/task/thread_pool.h"
++#include "base/values.h"
+ #include "components/printing/browser/print_manager_utils.h"
+ #include "components/printing/common/print.mojom.h"
+ #include "components/printing/common/print_params.h"
+@@ -83,7 +84,7 @@ bool AwPrintManager::PrintNow() {
+   auto* rfh = web_contents()->GetPrimaryMainFrame();
+   if (!rfh->IsRenderFrameLive())
+     return false;
+-  GetPrintRenderFrame(rfh)->PrintRequestedPages();
++  GetPrintRenderFrame(rfh)->PrintRequestedPages(base::DictValue());
+   return true;
+ }
+ 

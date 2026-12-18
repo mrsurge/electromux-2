@@ -58,7 +58,10 @@ struct Converter<std::array<T, N>> {
   }
 };
 
-#if !BUILDFLAG(IS_LINUX)
+// Android LP64, like Linux, already maps unsigned long to gin's uint64_t
+// specialization. Keep the distinct-type converter for other platforms.
+#if !BUILDFLAG(IS_LINUX) && \
+    !(BUILDFLAG(IS_ANDROID) && defined(ARCH_CPU_64_BITS))
 template <>
 struct Converter<unsigned long> {  // NOLINT(runtime/int)
   static v8::Local<v8::Value> ToV8(v8::Isolate* isolate,

@@ -1,0 +1,5 @@
+# Android-safe entry to the real Electron bootstrap bundles.
+import("//electron/build/runtime_bootstrap.gni")
+
+electron_runtime_bootstrap("runtime_bootstrap") {
+}

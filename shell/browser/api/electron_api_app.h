@@ -11,7 +11,10 @@
 
 #include "base/containers/flat_map.h"
 #include "base/task/cancelable_task_tracker.h"
-#include "chrome/browser/process_singleton.h"
+#include "build/build_config.h"
+#if !BUILDFLAG(IS_ANDROID)
+#include "chrome/browser/process_singleton.h"  // nogncheck: desktop only
+#endif
 #include "content/public/browser/browser_child_process_observer.h"
 #include "content/public/browser/gpu_data_manager_observer.h"
 #include "content/public/browser/render_process_host.h"
@@ -25,7 +28,9 @@
 #include "net/ssl/client_cert_identity.h"
 #include "shell/browser/browser.h"
 #include "shell/browser/browser_observer.h"
+#if !BUILDFLAG(IS_ANDROID)
 #include "shell/browser/electron_browser_client.h"
+#endif
 #include "shell/browser/event_emitter_mixin.h"
 #include "shell/common/gin_helper/cached_string.h"
 #include "v8/include/cppgc/member.h"
@@ -37,6 +42,7 @@
 #endif
 
 namespace base {
+class CommandLine;
 class FilePath;
 }
 
@@ -58,11 +64,16 @@ namespace api {
 class Menu;
 
 class App final : public gin::Wrappable<App>,
+#if !BUILDFLAG(IS_ANDROID)
                   public ElectronBrowserClient::Delegate,
+#endif
                   public gin_helper::EventEmitterMixin<App>,
-                  private BrowserObserver,
-                  private content::GpuDataManagerObserver,
-                  private content::BrowserChildProcessObserver {
+                  private BrowserObserver
+#if !BUILDFLAG(IS_ANDROID)
+                  , private content::GpuDataManagerObserver,
+                  private content::BrowserChildProcessObserver
+#endif
+{
  public:
   static App* Get();
 
@@ -113,6 +124,7 @@ class App final : public gin::Wrappable<App>,
   void OnActivate(bool has_visible_windows) override;
   void OnWillFinishLaunching() override;
   void OnFinishLaunching(base::DictValue launch_info) override;
+#if !BUILDFLAG(IS_ANDROID)
   void OnAccessibilitySupportChanged() override;
   void OnPreMainMessageLoopRun() override;
   void OnPreCreateThreads() override;
@@ -135,6 +147,9 @@ class App final : public gin::Wrappable<App>,
   void OnDidResignActive() override;
 #endif
 
+#endif
+
+#if !BUILDFLAG(IS_ANDROID)
   // content::ContentBrowserClient:
   void AllowCertificateError(
       content::WebContents* web_contents,
@@ -186,6 +201,8 @@ class App final : public gin::Wrappable<App>,
   void BrowserChildProcessLaunchFailed(
       const content::ChildProcessData& data,
       const content::ChildProcessTerminationInfo& info) override;
+
+#endif
 
  private:
   [[nodiscard]] static base::FilePath GetDefaultAppLogPath();
@@ -311,7 +328,9 @@ class App final : public gin::Wrappable<App>,
   // `process_singleton_` so it is destroyed after it.
   std::vector<uint8_t> single_instance_additional_data_;
 
+#if !BUILDFLAG(IS_ANDROID)
   std::unique_ptr<ProcessSingleton> process_singleton_;
+#endif
 
 #if BUILDFLAG(USE_NSS_CERTS)
   std::unique_ptr<CertificateManagerModel> certificate_manager_model_;
@@ -322,10 +341,12 @@ class App final : public gin::Wrappable<App>,
 
   base::FilePath app_path_;
 
+#if !BUILDFLAG(IS_ANDROID)
   // pid -> electron::ProcessMetric
   base::flat_map<content::ChildProcessId,
                  std::unique_ptr<electron::ProcessMetric>>
       app_metrics_;
+#endif
 
   bool disable_hw_acceleration_ = false;
   bool disable_domain_blocking_for_3DAPIs_ = false;

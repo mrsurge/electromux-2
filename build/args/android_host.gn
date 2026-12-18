@@ -1,0 +1,3 @@
+# Opt-in Electromux host, using the verified ARM64 assertion-free engine profile.
+import("//electron/build/args/android_webview_reference.gn")
+root_extra_deps = [ "//electron/shell/android:electromux_apk" ]

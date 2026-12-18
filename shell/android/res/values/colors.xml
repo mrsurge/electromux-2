@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Host-owned defaults; explicit native presentation styles remain authoritative. -->
+    <color name="electromux_default_accent">#2563EB</color>
+    <color name="electromux_default_control_highlight">#332563EB</color>
+    <color name="electromux_default_selection_highlight">#4D2563EB</color>
+</resources>

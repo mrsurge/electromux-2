@@ -1,0 +1,20 @@
+taskbar { background-color: #223344; }
+taskbar-button { background-color: #526374; color: #f6e4af; }
+taskbar-button.active { background-color: #137563; color: #e3ffdc; }
+title-bar { background-color: #596779; color: white; }
+title-bar.active { background-color: #23486a; }
+title-bar-control { background-color: #495a70; color: #fcd4ef; }
+floating-window { border-width: 3px; border-style: solid; border-color: #868d99; }
+floating-window.active { border-width: 3px; border-style: solid; border-color: #d78353; }
+@media (prefers-color-scheme: dark) {
+  taskbar { background-color: #182434; }
+  taskbar-button.active { background-color: #398777; }
+  title-bar.active { background-color: #364e76; }
+  floating-window.active { border-radius: 14px; border-color: #db9061; }
+}
+
+taskbar { border-radius: 12px; }
+taskbar-button { border-radius: 4px; }
+taskbar-button.active { border-radius: 16px; }
+title-bar-control { border-radius: 0; }
+title-bar-control.active { border-radius: 10px; }

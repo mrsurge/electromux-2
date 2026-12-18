@@ -5,23 +5,43 @@
 #include "shell/browser/protocol_registry.h"
 
 #include "electron/fuses.h"
-#include "shell/browser/electron_browser_context.h"
+#include "base/check.h"
+#include "base/supports_user_data.h"
+#include "content/public/browser/browser_context.h"
 #include "shell/browser/net/asar/asar_url_loader_factory.h"
 #include "shell/browser/net/protocol_source.h"
 #include "url/url_constants.h"
 
 namespace electron {
 
+namespace {
+int kProtocolRegistryKey;
+struct RegistryLink : base::SupportsUserData::Data {
+  explicit RegistryLink(ProtocolRegistry* value) : registry(value) {}
+  raw_ptr<ProtocolRegistry> registry;
+};
+}  // namespace
+
 // static
 ProtocolRegistry* ProtocolRegistry::FromBrowserContext(
     content::BrowserContext* context) {
-  return static_cast<ElectronBrowserContext*>(context)->protocol_registry();
+  auto* link = static_cast<RegistryLink*>(context->GetUserData(&kProtocolRegistryKey));
+  return link ? link->registry.get() : nullptr;
 }
 
-ProtocolRegistry::ProtocolRegistry(ElectronBrowserContext* browser_context)
-    : browser_context_(browser_context) {}
+ProtocolRegistry::ProtocolRegistry(content::BrowserContext* browser_context,
+                                   base::RepeatingClosure intercepted_changed)
+    : browser_context_(browser_context),
+      intercepted_changed_(std::move(intercepted_changed)) {
+  CHECK(browser_context_);
+  CHECK(!FromBrowserContext(browser_context_));
+  browser_context_->SetUserData(&kProtocolRegistryKey,
+                               std::make_unique<RegistryLink>(this));
+}
 
-ProtocolRegistry::~ProtocolRegistry() = default;
+ProtocolRegistry::~ProtocolRegistry() {
+  browser_context_->RemoveUserData(&kProtocolRegistryKey);
+}
 
 void ProtocolRegistry::RegisterURLLoaderFactories(
     content::ContentBrowserClient::NonNetworkURLLoaderFactoryMap* factories,
@@ -124,17 +144,19 @@ const HandlersMap::mapped_type* ProtocolRegistry::FindRegistered(
 bool ProtocolRegistry::InterceptProtocol(ProtocolType type,
                                          const std::string& scheme,
                                          const ProtocolHandler& handler) {
+  if (!intercepted_changed_)
+    return false;
   const bool added =
       intercept_handlers_.try_emplace(scheme, type, handler).second;
   if (added)
-    browser_context_->InterceptedProtocolsChanged();
+    intercepted_changed_.Run();
   return added;
 }
 
 bool ProtocolRegistry::UninterceptProtocol(const std::string& scheme) {
   const bool removed = intercept_handlers_.erase(scheme) != 0;
   if (removed)
-    browser_context_->InterceptedProtocolsChanged();
+    intercepted_changed_.Run();
   return removed;
 }
 

@@ -7,8 +7,11 @@
 #include <memory>
 
 #include "base/strings/utf_string_conversions.h"
+#include "base/time/time.h"
 #include "net/base/filename_util.h"
-#include "shell/browser/electron_browser_main_parts.h"
+#if BUILDFLAG(IS_ANDROID)
+#include "shell/common/gin_helper/node_entry_scope.h"
+#endif
 #include "shell/common/gin_converters/file_dialog_converter.h"
 #include "shell/common/gin_converters/file_path_converter.h"
 #include "shell/common/gin_converters/gurl_converter.h"
@@ -112,6 +115,15 @@ bool DownloadItem::CheckAlive() const {
 void DownloadItem::OnDownloadUpdated(download::DownloadItem* item) {
   if (!CheckAlive())
     return;
+#if BUILDFLAG(IS_ANDROID)
+  v8::HandleScope handles(isolate_);
+  v8::Local<v8::Object> wrapper;
+  if (!GetWrapper(isolate_).ToLocal(&wrapper))
+    return;
+  auto context = wrapper->GetCreationContextChecked(isolate_);
+  v8::Context::Scope scope(context);
+  gin_helper::NodeEntryScope callbacks(context, context->Global());
+#endif
   if (download_item_->IsDone()) {
     Emit("done", item->GetState());
     keep_alive_.Clear();

@@ -1,0 +1,21 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Sergio Perez <mrsergioperez@gmail.com>
+Date: Sun, 08 Nov 2026 01:04:12 -0000
+Subject: fix: enable DOM storage in WebView reference shell
+
+The reference shell enables JavaScript but leaves DOM storage disabled.
+Ordinary web applications then observe null localStorage and fail on
+getItem. Enable the standard WebView setting without modifying app code.
+
+diff --git a/android_webview/test/shell/src/org/chromium/android_webview/shell/AwShellActivity.java b/android_webview/test/shell/src/org/chromium/android_webview/shell/AwShellActivity.java
+index a5e1f3d873d98ab58d9d9becb8584a1dcb0f384a..a96600af497283b0df8bd6cb489e70ad3cca66f0 100644
+--- a/android_webview/test/shell/src/org/chromium/android_webview/shell/AwShellActivity.java
++++ b/android_webview/test/shell/src/org/chromium/android_webview/shell/AwShellActivity.java
+@@ -273,6 +273,7 @@ public class AwShellActivity extends Activity {
+         awSettings.setLoadWithOverviewMode(true);
+         awSettings.setLayoutAlgorithm(AwSettings.LAYOUT_ALGORITHM_TEXT_AUTOSIZING);
+         awSettings.setJavaScriptEnabled(true);
++        awSettings.setDomStorageEnabled(true);
+         AwDevToolsServer.setRemoteDebuggingEnabled(true);
+         return testContainerView;
+     }

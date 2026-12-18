@@ -1,0 +1,72 @@
+From ff9e9e710ca8c0aa2a0f0007dc63b594e9302e2c Mon Sep 17 00:00:00 2001
+From: Sergio Perez <mrsergioperez@gmail.com>
+Date: Fri, 13 Nov 2026 14:26:54 -0600
+Subject: [PATCH] feat: allow managed WebView keyboard dispatch
+
+---
+ .../browser/aw_web_contents_delegate.cc       | 21 +++++++++++++++++++
+ .../browser/aw_web_contents_delegate.h        |  9 ++++++++
+ 2 files changed, 30 insertions(+)
+
+diff --git a/android_webview/browser/aw_web_contents_delegate.cc b/android_webview/browser/aw_web_contents_delegate.cc
+index 96fcf166e3..388bd9971b 100644
+--- a/android_webview/browser/aw_web_contents_delegate.cc
++++ b/android_webview/browser/aw_web_contents_delegate.cc
+@@ -57,6 +57,8 @@ using content::WebContents;
+ 
+ namespace android_webview {
+ namespace {
++AwWebContentsDelegate::PreKeyboardHandler g_pre_keyboard_handler = nullptr;
++AwWebContentsDelegate::KeyboardHandler g_keyboard_handler = nullptr;
+ AwWebContentsDelegate::ContextMenuHandler g_context_menu_handler = nullptr;
+ AwWebContentsDelegate::BeforeUnloadHandler g_before_unload_handler = nullptr;
+ AwWebContentsDelegate::CloseContentsHandler g_close_contents_handler = nullptr;
+@@ -64,6 +66,25 @@ AwWebContentsDelegate::DraggableRegionsObserver g_draggable_regions_observer =
+     nullptr;
+ }
+ 
++void AwWebContentsDelegate::SetKeyboardHandlersForEmbedder(
++    PreKeyboardHandler pre, KeyboardHandler unhandled) {
++  g_pre_keyboard_handler = pre;
++  g_keyboard_handler = unhandled;
++}
++content::KeyboardEventProcessingResult AwWebContentsDelegate::PreHandleKeyboardEvent(
++    content::WebContents* source, const input::NativeWebKeyboardEvent& event) {
++  if (g_pre_keyboard_handler) {
++    auto result = g_pre_keyboard_handler(source, event);
++    if (result != content::KeyboardEventProcessingResult::NOT_HANDLED) return result;
++  }
++  return WebContentsDelegateAndroid::PreHandleKeyboardEvent(source, event);
++}
++bool AwWebContentsDelegate::HandleKeyboardEvent(
++    content::WebContents* source, const input::NativeWebKeyboardEvent& event) {
++  if (g_keyboard_handler && g_keyboard_handler(source, event)) return true;
++  return WebContentsDelegateAndroid::HandleKeyboardEvent(source, event);
++}
++
+ void AwWebContentsDelegate::SetContextMenuHandlerForEmbedder(ContextMenuHandler handler) {
+   CHECK(handler);
+   CHECK(!g_context_menu_handler);
+diff --git a/android_webview/browser/aw_web_contents_delegate.h b/android_webview/browser/aw_web_contents_delegate.h
+index 917d3faf76..7dd446d156 100644
+--- a/android_webview/browser/aw_web_contents_delegate.h
++++ b/android_webview/browser/aw_web_contents_delegate.h
+@@ -22,6 +22,15 @@ class AwWebContentsDelegate
+   AwWebContentsDelegate(JNIEnv* env, const jni_zero::JavaRef<jobject>& obj);
+   ~AwWebContentsDelegate() override;
+ 
++  // Optional managed keyboard routing; absent hooks retain normal WebView behavior.
++  using PreKeyboardHandler = content::KeyboardEventProcessingResult (*)(
++      content::WebContents*, const input::NativeWebKeyboardEvent&);
++  using KeyboardHandler = bool (*)(content::WebContents*, const input::NativeWebKeyboardEvent&);
++  static void SetKeyboardHandlersForEmbedder(PreKeyboardHandler pre, KeyboardHandler unhandled);
++  content::KeyboardEventProcessingResult PreHandleKeyboardEvent(
++      content::WebContents*, const input::NativeWebKeyboardEvent&) override;
++  bool HandleKeyboardEvent(content::WebContents*, const input::NativeWebKeyboardEvent&) override;
++
+   // Optional process-lifetime observer; AW remains the WebContents delegate.
+   using DraggableRegionsObserver = void (*)(
+       content::WebContents*,
+-- 
+2.47.3
+

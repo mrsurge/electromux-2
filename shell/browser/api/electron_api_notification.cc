@@ -13,7 +13,11 @@
 #include "gin/per_isolate_data.h"
 #include "shell/browser/api/electron_api_menu.h"
 #include "shell/browser/browser.h"
+#if BUILDFLAG(IS_ANDROID)
+#include "shell/android/notification_presenter.h"
+#else
 #include "shell/browser/electron_browser_client.h"
+#endif
 #include "shell/browser/javascript_environment.h"
 #include "shell/browser/notifications/notification_delegate.h"
 #include "shell/common/gin_converters/image_converter.h"
@@ -74,6 +78,17 @@ struct Converter<electron::NotificationAction> {
 }  // namespace gin
 
 namespace electron::api {
+
+namespace {
+NotificationPresenter* GetPlatformPresenter() {
+#if BUILDFLAG(IS_ANDROID)
+  return electromux::GetNotificationPresenter();
+#else
+  auto* client = static_cast<ElectronBrowserClient*>(ElectronBrowserClient::Get());
+  return client ? client->GetNotificationPresenter() : nullptr;
+#endif
+}
+}  // namespace
 
 gin::WrapperInfo Notification::kWrapperInfo =
     electron::MakeWrapperInfo(electron::kElectronNotification);
@@ -141,8 +156,7 @@ class NotificationDelegateProxy final
 Notification::Notification(gin::Arguments* args)
     : delegate_(
           std::make_unique<NotificationDelegateProxy>(args->isolate(), this)) {
-  presenter_ = static_cast<ElectronBrowserClient*>(ElectronBrowserClient::Get())
-                   ->GetNotificationPresenter();
+  presenter_ = GetPlatformPresenter();
 
   gin::Dictionary opts(nullptr);
   if (args->GetNext(&opts)) {
@@ -392,8 +406,7 @@ void Notification::Show() {
 }
 
 bool Notification::IsSupported() {
-  return !!static_cast<ElectronBrowserClient*>(ElectronBrowserClient::Get())
-               ->GetNotificationPresenter();
+  return !!GetPlatformPresenter();
 }
 
 #if BUILDFLAG(IS_WIN)
@@ -476,8 +489,7 @@ v8::Local<v8::Promise> Notification::GetHistory(v8::Isolate* isolate) {
   v8::Local<v8::Promise> handle = promise.GetHandle();
 
   auto* presenter =
-      static_cast<ElectronBrowserClient*>(ElectronBrowserClient::Get())
-          ->GetNotificationPresenter();
+      GetPlatformPresenter();
   if (!presenter) {
     promise.Resolve(v8::Array::New(isolate));
     return handle;
@@ -491,14 +503,7 @@ v8::Local<v8::Promise> Notification::GetHistory(v8::Isolate* isolate) {
 
         // The browser client may have been torn down by the time this
         // callback fires — null-check to avoid a use-after-free.
-        auto* browser_client = ElectronBrowserClient::Get();
-        if (!browser_client) {
-          promise.Resolve(v8::Array::New(isolate).As<v8::Value>());
-          return;
-        }
-
-        auto* presenter = static_cast<ElectronBrowserClient*>(browser_client)
-                              ->GetNotificationPresenter();
+        auto* presenter = GetPlatformPresenter();
         if (!presenter) {
           promise.Resolve(v8::Array::New(isolate).As<v8::Value>());
           return;
@@ -538,8 +543,7 @@ v8::Local<v8::Promise> Notification::GetHistory(v8::Isolate* isolate) {
 // static
 void Notification::Remove(gin::Arguments* args) {
   auto* presenter =
-      static_cast<ElectronBrowserClient*>(ElectronBrowserClient::Get())
-          ->GetNotificationPresenter();
+      GetPlatformPresenter();
   if (!presenter)
     return;
 
@@ -570,8 +574,7 @@ void Notification::Remove(gin::Arguments* args) {
 // static
 void Notification::RemoveAll() {
   auto* presenter =
-      static_cast<ElectronBrowserClient*>(ElectronBrowserClient::Get())
-          ->GetNotificationPresenter();
+      GetPlatformPresenter();
   if (!presenter)
     return;
 
@@ -581,8 +584,7 @@ void Notification::RemoveAll() {
 // static
 void Notification::RemoveGroup(const std::string& group_id) {
   auto* presenter =
-      static_cast<ElectronBrowserClient*>(ElectronBrowserClient::Get())
-          ->GetNotificationPresenter();
+      GetPlatformPresenter();
   if (!presenter)
     return;
 

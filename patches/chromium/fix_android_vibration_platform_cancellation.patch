@@ -1,0 +1,44 @@
+From f230f13dafd5ea0f24613c8643fffbb39be7a902 Mon Sep 17 00:00:00 2001
+From: Sergio Perez <mrsergioperez@gmail.com>
+Date: Fri, 13 Nov 2026 08:30:33 -0600
+Subject: [PATCH] fix: forward Android vibration cancellation to platform
+
+---
+ services/device/vibration/vibration_manager_android.cc | 7 +++++++
+ services/device/vibration/vibration_manager_android.h  | 2 ++
+ 2 files changed, 9 insertions(+)
+
+diff --git a/services/device/vibration/vibration_manager_android.cc b/services/device/vibration/vibration_manager_android.cc
+index 2281515bff..b3365e3a64 100644
+--- a/services/device/vibration/vibration_manager_android.cc
++++ b/services/device/vibration/vibration_manager_android.cc
+@@ -20,6 +20,13 @@ VibrationManagerAndroid::VibrationManagerAndroid(
+ }
+ VibrationManagerAndroid::~VibrationManagerAndroid() = default;
+ 
++void VibrationManagerAndroid::Cancel(CancelCallback callback) {
++  // The base implementation acknowledges cancellation but does not stop the
++  // Android actuator. Forward it before acknowledging the renderer request.
++  PlatformCancel();
++  VibrationManagerImpl::Cancel(std::move(callback));
++}
++
+ void VibrationManagerAndroid::PlatformVibrate(int64_t milliseconds) {
+   Java_VibrationManagerAndroid_vibrate(base::android::AttachCurrentThread(),
+                                        impl_, milliseconds);
+diff --git a/services/device/vibration/vibration_manager_android.h b/services/device/vibration/vibration_manager_android.h
+index 9ea8a7b9b8..31d84c5c10 100644
+--- a/services/device/vibration/vibration_manager_android.h
++++ b/services/device/vibration/vibration_manager_android.h
+@@ -24,6 +24,8 @@ class VibrationManagerAndroid : public VibrationManagerImpl {
+   VibrationManagerAndroid& operator=(const VibrationManagerAndroid&) = delete;
+   ~VibrationManagerAndroid() override;
+ 
++  void Cancel(CancelCallback callback) override;
++
+  protected:
+   // VibrationManagerImpl:
+   void PlatformVibrate(int64_t milliseconds) override;
+-- 
+2.47.3
+

@@ -1,0 +1,55 @@
+/* Native-only styling. App HTML retains its own CSS. */
+* { color: black; }
+message-box { background-color: #f4f4f4; color: #202124; border-radius: 12px; padding: 16px; }
+@media (prefers-color-scheme: dark) {
+  message-box { background-color: #24262b; color: #eeeeee; }
+}
+.compact { margin: 8px 36px 24px 12px; padding: 8px 12px; border-radius: 16px; }
+#dialog\.settings { border-radius: 24px; }
+/* Deliberately unsupported: must diagnose without breaking supported rules. */
+message-box { display: flex; }
+button { background-color: #e5e7eb; color: #202124; border-radius: 8px; padding: 10px 16px; border-width: 1px; border-style: solid; border-color: #64748b; }
+button.default { background-color: #2458a6; color: white; }
+button.cancel { border-color: #92400e; }
+button:active { background-color: #0f766e; color: white; }
+button:focus { border-width: 3px; }
+button:disabled { background-color: #808080; color: #cccccc; border-style: none; }
+@media (prefers-color-scheme: dark) {
+  button { background-color: #374151; color: #eeeeee; border-color: #94a3b8; }
+  button.default { background-color: #2563eb; color: white; }
+}
+#cancel-action { border-radius: 16px; }
+message-box { box-shadow: 0 4px 12px 2px #0008; }
+button { box-shadow: 0 3px 6px 0 #0006; }
+button:active { box-shadow: none; }
+button.cancel { box-shadow: -2px 2px 4px -1px #92400e80; }
+@media (prefers-color-scheme: dark) {
+  message-box { box-shadow: 0 0 12px 2px #60a5fa80; }
+}
+message-box-title { font-size: 24px; font-weight: 700; color: #2458a6; padding: 4px 0; }
+message-box-message { font-size: 18px; font-weight: 500; }
+message-box-detail { font-size: 14px; color: #475569; margin: 8px 0 12px; }
+message-box-checkbox { font-size: 16px; padding: 8px; margin: 4px 0; }
+message-box-actions { padding: 8px; border-width: 1px; border-style: solid; border-color: #94a3b8; border-radius: 8px; }
+/* Part shadows are outside padding; normal margins cannot change on focus. */
+message-box-title { margin:2px 0; box-shadow:0 1px 2px 0 #0003; }
+message-box-message { margin:2px 0; box-shadow:none; }
+message-box-detail { box-shadow:0 1px 2px 0 #0003; }
+message-box-checkbox { box-shadow:0 1px 2px 0 #0003; }
+message-box-content { box-shadow:none; }
+message-box-actions { margin:4px 0; box-shadow:0 2px 3px 0 #0004; }
+button { margin:3px 2px; }
+.quiet { font-weight: 300; }
+@media (prefers-color-scheme: dark) {
+  message-box-title { color: #93c5fd; }
+  message-box-detail { color: #cbd5e1; }
+}
+/* Universal rules target each exposed part directly; give dark parts a readable
+   default rather than relying on a message-box ancestor's inherited color. */
+@media (prefers-color-scheme: dark) {
+  * { color: #eeeeee; }
+}
+
+/* Exercise color, shape and shadow changes through native control states. */
+button {transition: background-color 180ms ease-out, color 180ms ease-out, border-color 180ms ease-out, border-radius 180ms ease-out, box-shadow 180ms ease-out;}
+button:focus {border-radius:12px;box-shadow:0 2px 4px 1px #2458a680;}

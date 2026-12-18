@@ -5,17 +5,17 @@
 #include "shell/browser/cookie_change_notifier.h"
 
 #include "base/functional/bind.h"
+#include "content/public/browser/browser_context.h"
 #include "content/public/browser/browser_thread.h"
 #include "content/public/browser/storage_partition.h"
 #include "net/cookies/cookie_change_dispatcher.h"
-#include "shell/browser/electron_browser_context.h"
 
 using content::BrowserThread;
 
 namespace electron {
 
 CookieChangeNotifier::CookieChangeNotifier(
-    ElectronBrowserContext* browser_context)
+    content::BrowserContext* browser_context)
     : browser_context_(browser_context), receiver_(this) {
   StartListening();
 }

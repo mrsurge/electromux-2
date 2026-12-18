@@ -1,0 +1,13 @@
+Name: Lexbor CSS syntax parser
+URL: https://github.com/lexbor/lexbor
+Version: 3.1.0 (source header)
+Revision: 775b995f972ecc40ae5871f8870150d8692eb00f
+License: Apache-2.0
+License File: LICENSE
+Shipped: yes
+Security Critical: yes
+
+Only unmodified core, css and POSIX module sources/headers are included.
+BUILD.gn is Electromux-owned. No HTML/DOM engine is linked. The syntax parser
+feeds Electromux's bounded native presentation resolver, not web page styling.
+The exact upstream revision above is the reproducibility pin.

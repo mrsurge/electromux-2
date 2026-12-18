@@ -1,0 +1,79 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Sergio Perez <mrsergioperez@gmail.com>
+Subject: fix: let Android embedders report the compiled Chromium version
+
+diff --git a/base/version_info/BUILD.gn b/base/version_info/BUILD.gn
+index 96937eddc0..0c15e1f800 100644
+--- a/base/version_info/BUILD.gn
++++ b/base/version_info/BUILD.gn
+@@ -7,7 +7,17 @@ import("//build/config/chrome_build.gni")
+ import("//build/util/lastchange.gni")
+ import("//build/util/process_version.gni")
+ 
++declare_args() {
++  # Android embedders may ship the browser engine separately from the APK's
++  # application version. Use the pinned Chromium version for engine identity.
++  android_use_compiled_chromium_version = false
++}
++
+ static_library("version_info") {
++  if (is_android && android_use_compiled_chromium_version) {
++    defines = [ "USE_COMPILED_CHROMIUM_VERSION" ]
++  }
++
+   sources = [
+     "version_info.cc",
+     "version_info.h",
+@@ -18,6 +28,10 @@ static_library("version_info") {
+     "//build:branding_buildflags",
+   ]
+ 
++  if (is_android && android_use_compiled_chromium_version) {
++    deps += [ ":compiled_chromium_version" ]
++  }
++
+   public_deps = [
+     ":generate_version_info",
+     "//base",
+@@ -46,3 +60,14 @@ process_version("generate_version_info") {
+   ]
+   output = "$target_gen_dir/version_info_values.h"
+ }
++
++if (is_android && android_use_compiled_chromium_version) {
++  process_version("compiled_chromium_version") {
++    sources = [ "//chrome/VERSION" ]
++    output = "$target_gen_dir/compiled_chromium_version.h"
++    extra_args = [
++      "-t",
++      "#define COMPILED_CHROMIUM_VERSION \"@MAJOR@.@MINOR@.@BUILD@.@PATCH@\"",
++    ]
++  }
++}
+diff --git a/base/version_info/version_info.cc b/base/version_info/version_info.cc
+index 4b76dfc87b..18ed08d4cd 100644
+--- a/base/version_info/version_info.cc
++++ b/base/version_info/version_info.cc
+@@ -12,14 +12,22 @@
+ #include "base/version.h"
+ 
+ #if BUILDFLAG(IS_ANDROID)
++#if defined(USE_COMPILED_CHROMIUM_VERSION)
++#include "base/version_info/compiled_chromium_version.h"
++#else
+ #include "base/android/apk_info.h"
+ #endif
++#endif
+ 
+ namespace version_info {
+ 
+ #if BUILDFLAG(IS_ANDROID)
+ std::string_view GetVersionNumber() {
++#if defined(USE_COMPILED_CHROMIUM_VERSION)
++  return COMPILED_CHROMIUM_VERSION;
++#else
+   return base::android::apk_info::package_version_name();
++#endif
+ }
+ #endif
+ 
