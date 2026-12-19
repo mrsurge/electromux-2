@@ -2,7 +2,13 @@
 
 Choose this route when you want **your Android app to own the APK**. Gradle supplies your application ID, launcher, app resources and signing identity. Electromux supplies the ARM64 runtime. The first local Maven prototype builds a standalone debug APK containing TE2’s shell qualification app. The Pixel cold-started the shell fixture from its packaged ASAR. Device result Build results
 
-## Put the runtime on your shelf
+For an Electron project, start with the npm CLI. It fetches the matching
+AAR and POM from GitHub Releases and makes them available to Gradle through a
+local cache. For a custom Android host, download those two files from the
+same GitHub release and place both in your Maven repository layout. Keep the
+POM so Gradle can resolve the runtime's dependencies. [CLI setup](https://github.com/mrsurge/electromux-cli#readme) · [Runtime releases](https://github.com/mrsurge/electromux-2/releases)
+
+## Build the AAR from source
 
 Start in the Electron fork with a prepared Chromium workspace and a current GN host build. Use Python 3.11 or newer. The packager reads GN’s Java dependency graph, merged manifest, generated resource classes, resource archives and APK payload. Build the GN target first whenever its sources change.
 

@@ -4,12 +4,30 @@ Electromux-2 runs Electron applications on ARM64 Android. It combines Electron *
 
 The compatibility target is an ordinary Electron package with its original main, preload, renderer, and dependencies. The unmodified Electron Calculator 1.1.4 runs on the Pixel with the documented relaxed preference policy. The bundled demo exercises a wider range of APIs, including multiple windows, dialogs, menus, and provider-backed Node file access. Most device qualification has been on an ARM64 Pixel running Android 17. [Calculator trial](docs/electromux/ANDROID_CALCULATOR_TRIAL.md) · [Compatibility tracker](docs/electromux/TRACKER.md)
 
+## Build your Electron app for Android
+
+Install the Electromux CLI in your Electron project. This is the primary
+packaging workflow for JavaScript projects. Use Node.js 22.12 or newer,
+JDK 25, Gradle 9.8.1, and Android SDK platform 37 and Build Tools 37.0.0.
+Set `JAVA_HOME` and `ANDROID_HOME` before building.
+
+```sh
+npm install --save-dev electromux@alpha
+npx electromux build ./staged-app ./dist/my-app.apk
+```
+
+Include the app's compiled main, preload, renderer, and production dependencies
+in `staged-app`. Set `electromux.android.applicationId` in its `package.json`.
+The CLI checks and caches the matching AAR and POM from GitHub Releases, packs
+the app as ASAR, and runs Gradle and R8. The APK uses the local Android
+development signing key. [CLI configuration and setup](https://github.com/mrsurge/electromux-cli#readme)
+
 ## Developer guides
 
-- [Bring your Electron app](docs/electromux/guides/SHELL_APK.md) — package your JavaScript app into a signed ARM64 APK using the prebuilt shell.
+- [Bring your Electron app](docs/electromux/guides/SHELL_APK.md) — manually repack the prebuilt ARM64 shell and sign it without Gradle.
 - [Working with windows](docs/electromux/guides/WINDOWS.md) — open a floating tool, ask a question, or give an editor its own sidebar.
 - [Styling your Android app](docs/electromux/guides/STYLING.md) — theme native controls, place dialogs, and customize window chrome.
-- [Using the AAR](docs/electromux/guides/AAR.md) — publish the ARM64 prototype to local Maven and build a Gradle APK containing the TE2 shell fixture.
+- [Using the AAR](docs/electromux/guides/AAR.md) — integrate the runtime into your own Gradle project.
 - [Building with Java](docs/electromux/guides/JAVA_HOST.md) — launch the runtime from an Activity, build the current host, and choose the appropriate app API.
 
 ## Runtime and application support
