@@ -6,8 +6,8 @@ tools. You don't need to write Java or Kotlin, run Gradle, or rebuild Chromium.
 
 ## Get your tools together
 
-Download the **empty shell APK**, `electromux-shell-arm64-0.1.0-alpha.1.apk`,
-from the [Electromux release](https://github.com/mrsurge/electromux-2/releases/tag/electromux-v0.1.0-alpha.1).
+Download the **empty shell APK**, `electromux-shell-arm64-0.1.0-alpha.2.apk`,
+from the [Electromux release](https://github.com/mrsurge/electromux-2/releases/tag/electromux-v0.1.0-alpha.2).
 The shell targets ARM64 devices running Android 10 or newer. It has its own
 app data and works independently of Termux.
 
@@ -35,15 +35,13 @@ beside that directory.
 
 ```js
 const { app, BrowserWindow } = require('electron');
-const { readFile } = require('node:fs/promises');
 const path = require('node:path');
 
 let mainWindow;
 
 app.whenReady().then(async () => {
   mainWindow = new BrowserWindow({ title: 'Hello from Android' });
-  const html = await readFile(path.join(__dirname, 'index.html'), 'utf8');
-  await mainWindow.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
+  await mainWindow.loadFile(path.join(__dirname, 'index.html'));
 });
 ```
 
@@ -62,13 +60,9 @@ and JavaScript production dependencies in `app/`. The archive root must
 contain `package.json`. Electromux supplies Electron itself. Native Node addons
 need a compatible Android ARM64 build and additional packaging.
 
-The starter reads the HTML through Node's ASAR support and gives Chromium a
-self-contained page. Chromium's `file://` loader in this shell does not read
-renderer files directly from inside `app.asar`. Inline your renderer JavaScript
-and CSS for this starter, or use the [app scheme guide](../ANDROID_APP_SCHEMES.md)
-for a multi-file renderer with host-side scheme configuration. A `data:`
-document has an opaque origin, so apps
-that depend on origin-scoped storage should use a stable app URL.
+Starting with alpha.2, `loadFile()` reads pages inside `app.asar` and resolves
+relative scripts, stylesheets and images from the archive. Use the alpha.2
+shell or later for this example. The alpha.1 shell requires a workaround.
 
 ## Turn it into an APK
 
@@ -78,7 +72,7 @@ Set `ANDROID_HOME` to your SDK directory. From the directory that contains
 ```sh
 set -eu
 tools="$ANDROID_HOME/build-tools/37.0.0"
-shell="$PWD/electromux-shell-arm64-0.1.0-alpha.1.apk"
+shell="$PWD/electromux-shell-arm64-0.1.0-alpha.2.apk"
 work=$(mktemp -d)
 mkdir "$work/assets"
 

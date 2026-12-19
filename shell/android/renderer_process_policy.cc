@@ -137,12 +137,16 @@ class HostBrowserClient : public android_webview::AwContentBrowserClient {
 
   mojo::PendingRemote<network::mojom::URLLoaderFactory> CreateNonNetworkNavigationURLLoaderFactory(
       const std::string& scheme, content::FrameTreeNodeId node) override {
-    if (!DesktopScheme().empty() && scheme == DesktopScheme() &&
-        !electron::api::GetStandardSchemes().empty()) {
+    if (scheme == url::kFileScheme ||
+        (!DesktopScheme().empty() && scheme == DesktopScheme() &&
+         !electron::api::GetStandardSchemes().empty())) {
       auto* contents = content::WebContents::FromFrameTreeNodeId(node);
       if (contents && electron::api::WebContents::From(contents)) {
         auto* registry = electron::ProtocolRegistry::FromBrowserContext(contents->GetBrowserContext());
-        if (registry) return registry->CreateRegisteredFactory(scheme);
+        if (registry) {
+          auto factory = registry->CreateNonNetworkNavigationURLLoaderFactory(scheme);
+          if (factory) return factory;
+        }
       }
     }
     return AwContentBrowserClient::CreateNonNetworkNavigationURLLoaderFactory(scheme, node);
@@ -151,15 +155,22 @@ class HostBrowserClient : public android_webview::AwContentBrowserClient {
   void RegisterNonNetworkSubresourceURLLoaderFactories(int process, int frame,
       const std::optional<url::Origin>& origin, NonNetworkURLLoaderFactoryMap* factories) override {
     AwContentBrowserClient::RegisterNonNetworkSubresourceURLLoaderFactories(process, frame, origin, factories);
-    const auto& scheme = DesktopScheme();
-    if (scheme.empty() || !origin || origin->scheme() != scheme ||
-        electron::api::GetStandardSchemes().empty()) return;
     auto* host = content::RenderFrameHost::FromID(process, frame);
     if (!host) return;
     auto* contents = content::WebContents::FromRenderFrameHost(host);
     if (!contents || !electron::api::WebContents::From(contents)) return;
     auto* registry = electron::ProtocolRegistry::FromBrowserContext(contents->GetBrowserContext());
     if (!registry) return;
+    // Only replace an existing file factory for local documents. Preserve
+    // WebView's access decisions and Electron's file protocol fuse.
+    auto file = factories->find(url::kFileScheme);
+    if (file != factories->end() && origin && origin->scheme() == url::kFileScheme) {
+      auto loader = registry->CreateNonNetworkNavigationURLLoaderFactory(url::kFileScheme);
+      if (loader) file->second = std::move(loader);
+    }
+    const auto& scheme = DesktopScheme();
+    if (scheme.empty() || !origin || origin->scheme() != scheme ||
+        electron::api::GetStandardSchemes().empty()) return;
     auto factory = registry->CreateRegisteredFactory(scheme);
     if (factory) factories->emplace(scheme, std::move(factory));
   }
