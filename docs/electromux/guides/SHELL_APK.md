@@ -1,44 +1,53 @@
 # Bring your Electron app
 
-If you already have an Electron app, start here. The shell APK supplies Android’s Activity, Chromium, Node, and Electron. You supply the app directory. Your first successful launch should look pleasantly ordinary: your main script creates a BrowserWindow and your page appears.
+Write your app in JavaScript, HTML, and CSS. Use the prebuilt Electromux
+shell to turn it into an installable Android APK with a few command-line
+tools. You don't need to write Java or Kotlin, run Gradle, or rebuild Chromium.
 
-## Get the shell onto your phone
+## Get your tools together
 
-The current development route uses the ARM64 Termux shared-UID shell. If you have a matching signed shell APK, skip straight to installation. To build one yourself, follow the runtime build commands in the [repository README](../../../README.md#build-and-run-an-app). The output is `out/AndroidNodeProbe/apks/ElectromuxTermux.apk`. Use that file as the input to the [Termux signing procedure](../TERMUX_HOST.md#build-and-sign). The shell and the installed copy of Termux need matching signing certificates to share the app directory.
+Download the **empty shell APK**, `electromux-shell-arm64-0.1.0-alpha.1.apk`,
+from the [Electromux release](https://github.com/mrsurge/electromux-2/releases/tag/electromux-v0.1.0-alpha.1).
+The shell targets ARM64 devices running Android 10 or newer. It has its own
+app data and works independently of Termux.
 
-From your development machine with the device connected to ADB:
+On your development machine, you'll need Node.js 22.12 or newer, npm, a JDK
+for `keytool` and `apksigner`, Android SDK Build Tools 37.0.0, and Python 3.
+Use `adb` from Android SDK Platform Tools to install over USB or wireless debugging.
+The commands below use a POSIX-style shell.
 
-```sh
-adb install --no-incremental -r ElectromuxTermux-signed.apk
-adb shell pm path org.electromux.termux
-```
+## Open your first window
 
-The second command should print the installed package path. This gives you one reusable development APK. The planned shell packaging workflow will also produce a dedicated APK containing the Electron app you supply. Today the steps below stage the app separately. For a consumer with its own Android identity, see [Using the AAR](AAR.md).
+Put these three files in a directory named `app`. Keep the downloaded APK
+beside that directory.
 
-## Pack a tiny app
-
-An existing app needs its package.json, compiled main entry, renderer assets, preloads, and production dependencies. If you want a smoke test first, put these three files together in an empty directory.
-
-**package.json**
+**`app/package.json`**
 
 ```json
-{"name":"hello-electromux","version":"1.0.0","main":"main.cjs"}
+{
+  "name": "hello-electromux",
+  "version": "1.0.0",
+  "main": "main.cjs"
+}
 ```
 
-**main.cjs**
+**`app/main.cjs`**
 
 ```js
 const { app, BrowserWindow } = require('electron');
+const { readFile } = require('node:fs/promises');
 const path = require('node:path');
 
 let mainWindow;
+
 app.whenReady().then(async () => {
   mainWindow = new BrowserWindow({ title: 'Hello from Android' });
-  await mainWindow.loadFile(path.join(__dirname, 'index.html'));
+  const html = await readFile(path.join(__dirname, 'index.html'), 'utf8');
+  await mainWindow.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
 });
 ```
 
-**index.html**
+**`app/index.html`**
 
 ```html
 <!doctype html>
@@ -48,40 +57,91 @@ app.whenReady().then(async () => {
 <h1>Hello from Android</h1>
 ```
 
-From the app directory on your development machine, copy it into your Termux home. Set `TERMUX_SSH` to your own SSH destination. If your SSH server uses a custom port, configure a host alias or add `-p PORT` to the SSH command.
+For an existing app, put its compiled main entry, preloads, renderer files,
+and JavaScript production dependencies in `app/`. The archive root must
+contain `package.json`. Electromux supplies Electron itself. Native Node addons
+need a compatible Android ARM64 build and additional packaging.
+
+The starter reads the HTML through Node's ASAR support and gives Chromium a
+self-contained page. Chromium's `file://` loader in this shell does not read
+renderer files directly from inside `app.asar`. Inline your renderer JavaScript
+and CSS for this starter, or use the [app scheme guide](../ANDROID_APP_SCHEMES.md)
+for a multi-file renderer with host-side scheme configuration. A `data:`
+document has an opaque origin, so apps
+that depend on origin-scoped storage should use a stable app URL.
+
+## Turn it into an APK
+
+Set `ANDROID_HOME` to your SDK directory. From the directory that contains
+`app/` and the downloaded APK, run:
 
 ```sh
-tar -cf - . | ssh "$TERMUX_SSH" 'mkdir "$HOME/electromux-first-app" && tar -xf - -C "$HOME/electromux-first-app"'
+set -eu
+tools="$ANDROID_HOME/build-tools/37.0.0"
+shell="$PWD/electromux-shell-arm64-0.1.0-alpha.1.apk"
+work=$(mktemp -d)
+mkdir "$work/assets"
+
+npx --yes --package @electron/asar@4.0.1 asar pack app "$work/assets/app.asar"
+cp "$shell" "$work/unpacked.apk"
+python3 - "$work" <<'PYZIP'
+import sys
+from pathlib import Path
+from zipfile import ZIP_STORED, ZipFile
+
+work = Path(sys.argv[1])
+with ZipFile(work / "unpacked.apk", "a") as apk:
+    apk.write(work / "assets/app.asar", "assets/app.asar", compress_type=ZIP_STORED)
+PYZIP
+"$tools/zipalign" -P 16 -f 4 "$work/unpacked.apk" "$work/aligned.apk"
 ```
 
-## Give it a window
-
-Stop the current host from the development machine with `adb shell am force-stop org.electromux.termux`. Then run the following **inside Termux**. This sequence keeps any existing app beside the new one under a timestamped backup name.
+Create a signing key once. `keytool` will prompt for a password and certificate
+details. Save this keystore somewhere safe and reuse it for later builds of your app.
 
 ```sh
-(
-  set -eu
-  resources=/data/data/org.electromux.termux/files/node-runtime/resources
-  mkdir -p "$resources"
-  stage=$(mktemp -d "$resources/app-stage.XXXXXX")
-  cp -R "$HOME/electromux-first-app/." "$stage/"
-  test -f "$stage/package.json"
-  if [ -e "$resources/app" ]; then
-    backup="$resources/app-before-$(date +%Y%m%d-%H%M%S)"
-    test ! -e "$backup"
-    mv "$resources/app" "$backup"
-    echo "Previous app saved at $backup"
-  fi
-  mv "$stage" "$resources/app"
-)
+keytool -genkeypair -keystore my-app.p12 -storetype PKCS12 \
+  -alias my-app -keyalg RSA -keysize 2048 -validity 10000
 ```
 
-From your development machine, launch the host:
+Sign after alignment, then verify the result:
 
 ```sh
-adb shell am start -W -n org.electromux.termux/org.electromux.host.HostActivity
+"$tools/apksigner" sign --ks my-app.p12 --ks-key-alias my-app \
+  --out hello-electromux.apk "$work/aligned.apk"
+"$tools/apksigner" verify --verbose hello-electromux.apk
+"$tools/zipalign" -c -P 16 4 hello-electromux.apk
 ```
 
-Look for **Hello from Android** in an application window. To try another JS change, stop the host, update the staged app, and launch it again. If your window never appears, check that the package’s `main` path exists in the staged directory and inspect startup errors with `adb logcat`. JavaScript-only dependencies travel with the package. Native addons need a compatible Android ARM64 build. [App loading](../ANDROID_BOOTSTRAP.md) · [Node on Android](../NODE_ANDROID.md)
+## Install and iterate
 
-Next, give your app a second window or a native picker in [Working with windows](WINDOWS.md).
+```sh
+adb install --no-incremental hello-electromux.apk
+adb shell am start -W -n org.electromux.shell/org.electromux.consumer.Launcher
+```
+
+Look for **Hello from Android** in the window. The shell copies the packaged
+archive into private app storage on first launch. An in-place APK update
+preserves that copy, so rebuilding the APK alone won't update the staged
+JavaScript on an existing installation.
+
+For a disposable test install, rebuild and sign with the same key, then
+install with `adb install --no-incremental -r hello-electromux.apk`. If you
+want to test a fresh seed, `adb shell pm clear org.electromux.shell` erases
+**all data for that package**, including its staged app, preferences, and
+browser storage. Use it only on a test install whose data you can discard.
+Then launch again.
+
+Every APK repacked this way keeps the shell identity `org.electromux.shell`
+and its launcher label. Android permits one installed app for that package
+ID per user. If an existing copy uses a different signer, use another test
+profile or explicitly remove that copy when you no longer need its data.
+For a distinct package ID, launcher name, icon, or Android manifest, use the
+[AAR consumer guide](AAR.md).
+
+## Keep building
+
+Use [Working with windows](WINDOWS.md) to add a second window, menu, or picker.
+The [styling guide](STYLING.md) shows how to opt into native CSS and Android
+presentation hints from JavaScript. The [Termux host guide](../TERMUX_HOST.md)
+covers the separate shared-UID development workflow.

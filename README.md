@@ -6,7 +6,7 @@ The compatibility target is an ordinary Electron package with its original main,
 
 ## Developer guides
 
-- [Bring your Electron app](docs/electromux/guides/SHELL_APK.md) — build or install the ARM64 shell, stage an Electron package, and open your first window with zero Java.
+- [Bring your Electron app](docs/electromux/guides/SHELL_APK.md) — package your JavaScript app into a signed ARM64 APK using the prebuilt shell.
 - [Working with windows](docs/electromux/guides/WINDOWS.md) — open a floating tool, ask a question, or give an editor its own sidebar.
 - [Styling your Android app](docs/electromux/guides/STYLING.md) — theme native controls, place dialogs, and customize window chrome.
 - [Using the AAR](docs/electromux/guides/AAR.md) — publish the ARM64 prototype to local Maven and build a Gradle APK containing the TE2 shell fixture.
